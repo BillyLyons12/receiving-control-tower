@@ -1,0 +1,161 @@
+// FL Receiving Control Tower: the web server.
+// Start it with "npm start" (or the Windows service). Pages:
+//   /           Scheduler (PIN)        /checkin   Driver check-in (iPad)
+//   /tv         TV dashboard           /settings  Settings (PIN)
+const path = require('path');
+const config = require('./config.json');
+process.env.TZ = config.timezone; // all times are local dock time
+
+const express = require('express');
+const T = require('./public/shared/time');
+const store = require('./db').open(config);
+
+const app = express();
+app.use(express.json({ limit: '1mb' }));
+
+// ---------- Live updates (Server-Sent Events) ----------
+// Every open page keeps /events open. When anything changes we send a small
+// "changed" note and the pages fetch fresh data.
+const clients = new Set();
+app.get('/events', (req, res) => {
+  res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+  res.flushHeaders();
+  res.write('retry: 3000\n\n');
+  clients.add(res);
+  req.on('close', () => clients.delete(res));
+});
+function broadcast(what, extra = {}) {
+  const msg = `event: changed\ndata: ${JSON.stringify({ what, ...extra, at: T.stamp() })}\n\n`;
+  for (const c of clients) c.write(msg);
+}
+// A comment every 20 s keeps the connection from being closed by the network.
+setInterval(() => { for (const c of clients) c.write(': ping\n\n'); }, 20000).unref();
+
+// ---------- PIN sign-in ----------
+function readToken(req) {
+  const m = /(?:^|;\s*)rct_session=([a-f0-9]+)/.exec(req.headers.cookie || '');
+  return m && m[1];
+}
+function needPin(req, res, next) {
+  if (store.validSession(readToken(req))) return next();
+  res.status(401).json({ error: 'Please enter the PIN.' });
+}
+app.post('/api/login', (req, res) => {
+  const token = store.login(String(req.body.pin || ''));
+  if (!token) return res.status(401).json({ error: 'Wrong PIN. Try again.' });
+  // Remembered on this device for 5 years (until the PIN changes).
+  res.set('Set-Cookie', `rct_session=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${5 * 365 * 86400}`);
+  res.json({ ok: true });
+});
+app.get('/api/me', (req, res) => res.json({ signedIn: store.validSession(readToken(req)) }));
+
+// Small wrapper: run the handler, send its result as JSON, and turn errors
+// into a plain message the page can show.
+const handle = (fn) => (req, res) => {
+  try {
+    const out = fn(req, res);
+    res.json(out === undefined ? { ok: true } : out);
+  } catch (e) {
+    if (!/^[A-Z]/.test(e.message)) console.error(e);
+    res.status(400).json({ error: e.message });
+  }
+};
+const page = (req) => req.get('X-Page') || 'api';
+const id = (req) => Number(req.params.id);
+
+// ---------- Read-only data (used by every page, including the TV) ----------
+app.get('/api/board', handle(() => ({
+  now: T.stamp(),
+  today: T.dateKey(),
+  settings: store.getSettings(),
+  doors: store.doors(),
+  onSite: store.onSite(),
+  recentOut: store.recentOut(4),
+  todayLoads: store.loadsForDate(T.dateKey()),
+})));
+
+// ---------- Scheduler data ----------
+app.get('/api/day/:date', needPin, handle((req) => {
+  const date = req.params.date;
+  const strip = T.businessDays(T.dateKey(), 5);
+  const from = [strip[0], date].sort()[0], to = [strip[strip.length - 1], date].sort()[1];
+  return {
+    now: T.stamp(),
+    today: T.dateKey(),
+    day: store.getDay(date),
+    loads: store.loadsForDate(date),
+    strip: store.dayStrip(from, to),
+    doors: store.doors(),
+    onSite: store.onSite(),
+    settings: store.getSettings(),
+  };
+}));
+app.get('/api/strip', needPin, handle((req) => store.dayStrip(String(req.query.from), String(req.query.to))));
+
+app.post('/api/loads', needPin, handle((req) => {
+  const load = store.createLoad(req.body, page(req));
+  broadcast('loads', { date: load.sched_date });
+  return { load, duplicates: store.duplicatePos(load.sched_date, load.pos, load.id) };
+}));
+app.patch('/api/loads/:id', needPin, handle((req) => {
+  const before = store.getLoad(id(req));
+  const load = store.updateLoad(id(req), req.body, page(req));
+  broadcast('loads', { date: load.sched_date, from: before && before.sched_date });
+  return { load, duplicates: store.duplicatePos(load.sched_date, load.pos, load.id) };
+}));
+app.post('/api/loads/:id/checkin', needPin, handle((req) => {
+  const load = store.checkIn(id(req), {}, page(req));
+  broadcast('loads', { date: load.sched_date });
+  return { load };
+}));
+app.post('/api/loads/:id/assign', needPin, handle((req) => {
+  const load = store.assignDoor(id(req), Number(req.body.door), page(req));
+  broadcast('loads', { date: load.sched_date });
+  return { load };
+}));
+app.post('/api/loads/:id/checkout', needPin, handle((req) => {
+  const load = store.checkOut(id(req), page(req));
+  broadcast('loads', { date: load.sched_date });
+  return { load };
+}));
+app.post('/api/loads/:id/copy', needPin, handle((req) => {
+  const src = store.getLoad(id(req));
+  if (!src) throw new Error('That load no longer exists.');
+  const keep = ['appt_time', 'pos', 'vendor', 'carrier', 'pallets', 'temp', 'cases', 'load_type', 'source', 'notes'];
+  const fields = Object.fromEntries(keep.map((k) => [k, src[k]]));
+  if (fields.appt_time === null) fields.appt_time = 'no appt';
+  const load = store.createLoad({ ...fields, sched_date: req.body.date }, page(req));
+  broadcast('loads', { date: load.sched_date });
+  return { load };
+}));
+app.post('/api/undo', needPin, handle((req) => {
+  const out = store.undoLast(page(req));
+  broadcast('loads', out);
+  return out;
+}));
+app.put('/api/days/:date', needPin, handle((req) => {
+  const day = store.setDay(req.params.date, req.body, page(req));
+  broadcast('days', { date: day.date });
+  return day;
+}));
+
+// ---------- Settings ----------
+app.get('/api/settings', needPin, handle(() => ({ settings: store.getSettings(), doors: store.doors(), recipients: store.recipients() })));
+app.put('/api/settings', needPin, handle((req) => { const s = store.updateSettings(req.body, page(req)); broadcast('settings'); return s; }));
+app.put('/api/doors/:number', needPin, handle((req) => { const d = store.setDoor(Number(req.params.number), req.body); broadcast('doors'); return d; }));
+app.get('/api/recipients', needPin, handle(() => store.recipients()));
+app.post('/api/recipients', needPin, handle((req) => store.addRecipient(req.body)));
+app.delete('/api/recipients/:id', needPin, handle((req) => store.removeRecipient(id(req))));
+
+// ---------- Pages ----------
+const pub = path.join(__dirname, 'public');
+app.use('/shared', express.static(path.join(pub, 'shared')));
+app.get('/', (req, res) => res.sendFile(path.join(pub, 'scheduler', 'index.html')));
+app.use('/scheduler', express.static(path.join(pub, 'scheduler')));
+app.use('/settings', express.static(path.join(pub, 'settings')));
+
+app.listen(config.port, () => {
+  console.log(`Receiving Control Tower running at http://localhost:${config.port}/`);
+});
+
+module.exports = { app, store };

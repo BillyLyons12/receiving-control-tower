@@ -1,0 +1,14 @@
+{
+  "port": 3000,
+  "timezone": "America/New_York",
+  "database": "data/receiving.db",
+  "doors": { "first": 20, "last": 33, "dry": [30, 31, 32, 33] },
+  "defaults": {
+    "warn_min": 30,
+    "overdue_min": 60,
+    "late_grace_min": 15,
+    "auto_assign": false,
+    "receivers": ["CORY", "DC", "WF", "DIEGO", "AM", "RQ"],
+    "scheduler_pin": "1234"
+  }
+}
