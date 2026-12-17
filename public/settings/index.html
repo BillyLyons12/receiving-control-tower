@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Receiving settings</title>
+<link rel="icon" href="/shared/favicon.svg">
+<link rel="stylesheet" href="/shared/base.css">
+<style>
+  main { padding: 24px 28px 48px; max-width: 980px; display: grid; gap: 18px; }
+  section { background: #fff; border: 1px solid #E1E6ED; border-radius: 14px; padding: 20px 22px; }
+  section h2 { margin: 0 0 4px; font-size: 18px; }
+  section p.sub { margin: 0 0 16px; color: var(--muted); font-size: 14px; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+  .row .field { margin: 0; }
+  .num { width: 110px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; padding: 6px 6px 6px 14px; font-weight: 600; }
+  .chip button { width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--line); font-size: 16px; line-height: 1; }
+  .doors { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+  .doors button { min-height: 64px; border-radius: 10px; border: 1px solid var(--border); background: #fff; font-weight: 800; font-size: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .doors button small { font-size: 11px; font-weight: 600; color: var(--muted); }
+  .doors button.off { background: var(--line); color: var(--faint); text-decoration: line-through; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+  td, th { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  th { color: var(--muted); font-size: 12px; }
+  .toggle { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; }
+  .toggle input { width: 22px; height: 22px; }
+</style>
+</head>
+<body data-page="settings">
+<header class="topbar">
+  <span class="brand">Receiving</span>
+  <nav style="display:flex;gap:28px">
+    <a href="/">Schedule</a>
+    <a href="/tv" target="_blank">Dashboard</a>
+    <a href="/settings/" class="active">Settings</a>
+  </nav>
+  <span class="clock" id="clock"></span>
+</header>
+<main>
+  <section>
+    <h2>Timers</h2>
+    <p class="sub">Minutes since the driver checked in. Rows and door cards turn amber, then red.</p>
+    <form id="timers" class="row">
+      <div class="field"><label for="warn_min">Amber after (min)</label><input class="num" id="warn_min" type="number" min="1" max="600"></div>
+      <div class="field"><label for="overdue_min">Red after (min)</label><input class="num" id="overdue_min" type="number" min="1" max="600"></div>
+      <div class="field"><label for="late_grace_min">"Late" after appt + (min)</label><input class="num" id="late_grace_min" type="number" min="0" max="600"></div>
+      <button class="btn primary" type="submit">Save timers</button>
+    </form>
+  </section>
+
+  <section>
+    <h2>Receivers</h2>
+    <p class="sub">The initials in the RCVR dropdown.</p>
+    <div class="chips" id="receivers"></div>
+    <form id="add-receiver" class="row">
+      <div class="field"><label for="new-receiver">Add initials</label><input id="new-receiver" autocomplete="off" maxlength="12"></div>
+      <button class="btn" type="submit">Add</button>
+    </form>
+  </section>
+
+  <section>
+    <h2>Email schedule recipients</h2>
+    <p class="sub">Who the "Email schedule" button addresses. Ticked ones are picked by default.</p>
+    <table><thead><tr><th>Name</th><th>Email</th><th>On by default</th><th></th></tr></thead><tbody id="recipients"></tbody></table>
+    <form id="add-recipient" class="row">
+      <div class="field"><label for="r-name">Name</label><input id="r-name" autocomplete="off"></div>
+      <div class="field"><label for="r-email">Email</label><input id="r-email" type="email" autocomplete="off" style="width:280px"></div>
+      <button class="btn" type="submit">Add person</button>
+    </form>
+  </section>
+
+  <section>
+    <h2>Doors</h2>
+    <p class="sub">Click a door to take it out of service (it disappears from the door picker and shows faded on the TV). Click again to put it back.</p>
+    <div class="doors" id="doors"></div>
+  </section>
+
+  <section>
+    <h2>Auto-assign</h2>
+    <p class="sub">When a driver checks in on the iPad, give them an open door right away instead of waiting for the scheduler.</p>
+    <label class="toggle"><input type="checkbox" id="auto_assign"> Auto-assign doors at check-in</label>
+  </section>
+
+  <section>
+    <h2>PIN</h2>
+    <p class="sub">The PIN for the schedule and this page. Changing it signs out every other computer.</p>
+    <form id="pin-form" class="row">
+      <div class="field"><label for="new-pin">New PIN (4 to 6 digits)</label><input id="new-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></div>
+      <button class="btn" type="submit">Change PIN</button>
+    </form>
+  </section>
+</main>
+<div id="conn">Reconnecting…</div>
+<script src="/shared/time.js"></script>
+<script src="/shared/app.js"></script>
+<script>
+(function () {
+  const { api, toast, esc, startClock, requirePin, live } = window.RApp;
+  const $ = (s) => document.querySelector(s);
+  let data;
+
+  async function load() {
+    data = await api('GET', '/api/settings');
+    const s = data.settings;
+    for (const k of ['warn_min', 'overdue_min', 'late_grace_min']) if (document.activeElement !== $('#' + k)) $('#' + k).value = s[k];
+    $('#auto_assign').checked = !!s.auto_assign;
+    $('#receivers').innerHTML = s.receivers.map((r) => `<span class="chip">${esc(r)}<button aria-label="Remove ${esc(r)}" data-r="${esc(r)}">&times;</button></span>`).join('') || '<span class="sub">None yet.</span>';
+    $('#recipients').innerHTML = data.recipients.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.email)}</td>
+      <td><input type="checkbox" data-def="${r.id}" ${r.default_on ? 'checked' : ''} aria-label="On by default"></td>
+      <td><button class="btn small danger" data-del="${r.id}">Remove</button></td></tr>`).join('') || '<tr><td colspan="4" style="color:var(--muted)">Nobody yet. Add the people who get the daily schedule.</td></tr>';
+    $('#doors').innerHTML = data.doors.map((d) => `<button class="${d.in_service ? '' : 'off'}" data-door="${d.number}" aria-pressed="${!d.in_service}">
+      ${d.number}<small>${d.in_service ? (d.zone === 'dry' ? 'Dry' : 'Cold') : 'Closed'}</small></button>`).join('');
+  }
+  const save = async (body, msg) => { try { await api('PUT', '/api/settings', body); toast(msg); load(); } catch (e) { toast(e.message, 'error'); } };
+
+  $('#timers').addEventListener('submit', (e) => { e.preventDefault();
+    save({ warn_min: $('#warn_min').value, overdue_min: $('#overdue_min').value, late_grace_min: $('#late_grace_min').value }, 'Timers saved.'); });
+  $('#add-receiver').addEventListener('submit', (e) => { e.preventDefault();
+    const v = $('#new-receiver').value.trim(); if (!v) return;
+    $('#new-receiver').value = ''; save({ receivers: [...data.settings.receivers, v] }, 'Receiver added.'); });
+  $('#receivers').addEventListener('click', (e) => { const b = e.target.closest('[data-r]'); if (!b) return;
+    save({ receivers: data.settings.receivers.filter((r) => r !== b.dataset.r) }, 'Receiver removed.'); });
+  $('#auto_assign').addEventListener('change', (e) => save({ auto_assign: e.target.checked }, e.target.checked ? 'Auto-assign is on.' : 'Auto-assign is off.'));
+  $('#pin-form').addEventListener('submit', (e) => { e.preventDefault();
+    const pin = $('#new-pin').value; $('#new-pin').value = '';
+    api('PUT', '/api/settings', { pin }).then(() => location.reload()).catch((err) => toast(err.message, 'error')); });
+  $('#doors').addEventListener('click', async (e) => { const b = e.target.closest('[data-door]'); if (!b) return;
+    const d = data.doors.find((x) => x.number === Number(b.dataset.door));
+    try { await api('PUT', '/api/doors/' + d.number, { in_service: !d.in_service }); load(); } catch (err) { toast(err.message, 'error'); } });
+  $('#add-recipient').addEventListener('submit', async (e) => { e.preventDefault();
+    try { await api('POST', '/api/recipients', { name: $('#r-name').value, email: $('#r-email').value }); $('#r-name').value = ''; $('#r-email').value = ''; toast('Added.'); load(); }
+    catch (err) { toast(err.message, 'error'); } });
+  $('#recipients').addEventListener('click', async (e) => { const b = e.target.closest('[data-del]'); if (!b) return;
+    try { await api('DELETE', '/api/recipients/' + b.dataset.del); load(); } catch (err) { toast(err.message, 'error'); } });
+  $('#recipients').addEventListener('change', async (e) => { const c = e.target.closest('[data-def]'); if (!c) return;
+    const r = data.recipients.find((x) => x.id === Number(c.dataset.def));
+    try { await api('POST', '/api/recipients', { name: r.name, email: r.email, default_on: c.checked }); load(); } catch (err) { toast(err.message, 'error'); } });
+
+  startClock($('#clock'));
+  window.RApp.onSignedOut = () => location.reload();
+  requirePin(() => { load(); live(() => load().catch(() => {})); });
+})();
+</script>
+</body>
+</html>

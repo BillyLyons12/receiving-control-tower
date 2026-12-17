@@ -154,6 +154,13 @@ app.get('/', (req, res) => res.sendFile(path.join(pub, 'scheduler', 'index.html'
 app.use('/scheduler', express.static(path.join(pub, 'scheduler')));
 app.use('/settings', express.static(path.join(pub, 'settings')));
 
+// Pages still to come show a friendly note instead of an error.
+for (const [url, name] of [['/tv', 'The TV dashboard'], ['/checkin', 'Driver check-in'], ['/history', 'History']]) {
+  app.get(url, (req, res) => res.send(`<!doctype html><meta charset="utf-8"><title>${name}</title>
+    <link rel="stylesheet" href="/shared/base.css"><div style="padding:60px;font-size:20px"><b>${name}</b> is coming in a later step.
+    <p><a href="/">Back to the schedule</a></p></div>`));
+}
+
 app.listen(config.port, () => {
   console.log(`Receiving Control Tower running at http://localhost:${config.port}/`);
 });

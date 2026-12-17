@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Receiving schedule</title>
+<link rel="icon" href="/shared/favicon.svg">
+<link rel="stylesheet" href="/shared/base.css">
+<link rel="stylesheet" href="/scheduler/scheduler.css">
+</head>
+<body data-page="scheduler">
+<header class="topbar">
+  <span class="brand">Receiving</span>
+  <nav style="display:flex;gap:28px">
+    <a href="/" class="active">Schedule</a>
+    <a href="/tv" target="_blank">Dashboard</a>
+    <a href="/history" aria-disabled="true" title="Coming in a later step">History</a>
+    <a href="/settings/">Settings</a>
+  </nav>
+  <span class="clock" id="clock"></span>
+</header>
+
+<main>
+  <div class="strip" id="strip">
+    <button class="strip-arrow" id="prev" aria-label="Earlier days">&#8249;</button>
+    <div class="strip-days" id="strip-days"></div>
+    <button class="strip-arrow" id="next" aria-label="Later days">&#8250;</button>
+  </div>
+
+  <div class="dayhead">
+    <h1 id="day-title"></h1>
+    <span id="day-summary" class="muted"></span>
+    <div class="dayhead-actions">
+      <button class="btn" id="undo" title="Undo the last change">Undo</button>
+      <button class="btn" id="mark-full">Mark day full</button>
+      <button class="btn" id="print">Print</button>
+      <button class="btn primary" id="email" title="Coming in a later step">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3 7l9 6 9-6"></path></svg>
+        Email schedule</button>
+    </div>
+  </div>
+  <div id="full-banner" class="full-banner" hidden></div>
+
+  <div class="sheet" id="sheet">
+    <table>
+      <colgroup>
+        <col style="width:112px"><col style="width:15%"><col style="width:17%"><col style="width:13%">
+        <col style="width:60px"><col style="width:76px"><col style="width:72px"><col style="width:112px">
+        <col style="width:110px"><col style="width:92px"><col style="width:92px"><col style="width:64px"><col style="width:48px">
+      </colgroup>
+      <thead><tr>
+        <th>TIME</th><th>PO'S</th><th>VENDOR</th><th>CARRIER</th><th>PLTS</th><th>TEMP</th><th>CASES</th>
+        <th>TIME IN</th><th>TIME OUT</th><th>DOOR</th><th>RCVR</th><th>BRKDN</th><th class="noprint"><span class="sr">Menu</span></th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+      <tfoot class="noprint"><tr class="addrow" id="addrow">
+        <td><input data-add="appt_time" placeholder="Time" aria-label="Time" autocomplete="off"></td>
+        <td><input data-add="pos" placeholder="PO'S" aria-label="PO numbers" autocomplete="off" inputmode="numeric"></td>
+        <td><input data-add="vendor" placeholder="Vendor" aria-label="Vendor" autocomplete="off"></td>
+        <td><input data-add="carrier" placeholder="Carrier" aria-label="Carrier" autocomplete="off"></td>
+        <td><input data-add="pallets" placeholder="Plts" aria-label="Pallets" autocomplete="off" inputmode="numeric"></td>
+        <td><input data-add="temp" placeholder="Temp" aria-label="Temp (REF, DRY or FRZ)" autocomplete="off" list="temps"></td>
+        <td><input data-add="cases" placeholder="Cases" aria-label="Cases" autocomplete="off" inputmode="numeric"></td>
+        <td colspan="6"><label class="pickup-check"><input type="checkbox" data-add="pickup"> Pick-up</label>
+          <button class="btn small primary" id="add-btn">Add truck</button>
+          <span id="add-msg" class="add-msg" role="status"></span></td>
+      </tr></tfoot>
+    </table>
+    <datalist id="temps"><option value="REF"><option value="DRY"><option value="FRZ"></datalist>
+  </div>
+  <p class="hint noprint">Bottom row: type a new truck like the next empty line in Excel and press Enter. Click any cell to change it. Time in fills itself when the driver checks in.</p>
+</main>
+
+<!-- Door picker -->
+<dialog id="door-dialog">
+  <h2 id="door-title">Assign a door</h2>
+  <p id="door-hint" class="muted" style="margin-top:-8px"></p>
+  <div id="door-grid" class="door-grid"></div>
+  <div class="actions"><button class="btn" data-close>Cancel</button></div>
+</dialog>
+
+<!-- Row menu -->
+<div id="row-menu" class="row-menu" role="menu" hidden></div>
+
+<!-- Edit details -->
+<dialog id="edit-dialog">
+  <form id="edit-form">
+    <h2>Truck details</h2>
+    <div class="two">
+      <div class="field"><label for="e-driver_name">Driver name</label><input id="e-driver_name" name="driver_name" autocomplete="off"></div>
+      <div class="field"><label for="e-driver_company">Driver's company</label><input id="e-driver_company" name="driver_company" autocomplete="off"></div>
+      <div class="field"><label for="e-driver_phone">Driver's cell</label><input id="e-driver_phone" name="driver_phone" autocomplete="off" inputmode="tel"></div>
+      <div class="field"><label for="e-trailer">Trailer #</label><input id="e-trailer" name="trailer" autocomplete="off"></div>
+      <div class="field"><label for="e-load_type">Type</label><select id="e-load_type" name="load_type"><option value="delivery">Delivery</option><option value="pickup">Pick-up</option></select></div>
+      <div class="field"><label for="e-source">Booked by</label><select id="e-source" name="source"><option value="">—</option><option value="email">Email</option><option value="phone">Phone</option><option value="dockvue">DockVue</option><option value="walk-in">Walk-in</option></select></div>
+    </div>
+    <div class="field"><label for="e-notes">Notes</label><textarea id="e-notes" name="notes" rows="3"></textarea></div>
+    <div class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save</button></div>
+  </form>
+</dialog>
+
+<!-- Pick a day (move / copy) -->
+<dialog id="date-dialog">
+  <form id="date-form">
+    <h2 id="date-title">Move to another day</h2>
+    <div class="field"><label for="date-input">Day</label><input id="date-input" type="date" required></div>
+    <div class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit" id="date-ok">Move</button></div>
+  </form>
+</dialog>
+
+<!-- Mark day full -->
+<dialog id="full-dialog">
+  <form id="full-form">
+    <h2 id="full-title">Mark this day full?</h2>
+    <div class="field"><label for="full-note">Note (optional)</label><input id="full-note" placeholder="No more trucks, fully booked" autocomplete="off"></div>
+    <div class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit" id="full-ok">Mark full</button></div>
+  </form>
+</dialog>
+
+<div id="conn">Reconnecting…</div>
+<script src="/shared/time.js"></script>
+<script src="/shared/app.js"></script>
+<script src="/scheduler/scheduler.js"></script>
+</body>
+</html>

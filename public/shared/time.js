@@ -4,15 +4,24 @@
 (function (root) {
   function pad(n) { return String(n).padStart(2, '0'); }
 
+  // The server's clock is the one that counts. Pages call syncNow() with the
+  // server's time so timers stay right even if a laptop's clock or time zone is off.
+  var offsetMs = 0;
+  function syncNow(serverStamp) {
+    var s = fromStamp(serverStamp);
+    if (s) offsetMs = s.getTime() - Date.now();
+  }
+  function now() { return new Date(Date.now() + offsetMs); }
+
   // "2026-12-18" for a Date (local time).
   function dateKey(d) {
-    d = d || new Date();
+    d = d || now();
     return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   }
 
   // "2026-12-18T10:31:00" for a Date (local time).
   function stamp(d) {
-    d = d || new Date();
+    d = d || now();
     return dateKey(d) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
   }
 
@@ -68,7 +77,7 @@
   function minutesSince(s, until) {
     var a = fromStamp(s);
     if (!a) return null;
-    var b = until ? fromStamp(until) : new Date();
+    var b = until ? fromStamp(until) : now();
     return Math.max(0, Math.floor((b - a) / 60000));
   }
 
@@ -90,7 +99,7 @@
     return out;
   }
 
-  var api = { pad: pad, dateKey: dateKey, stamp: stamp, fromStamp: fromStamp, parseApptTime: parseApptTime,
+  var api = { syncNow: syncNow, now: now, pad: pad, dateKey: dateKey, stamp: stamp, fromStamp: fromStamp, parseApptTime: parseApptTime,
     formatAppt: formatAppt, formatClock: formatClock, minutesSince: minutesSince, addDays: addDays,
     businessDays: businessDays };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
