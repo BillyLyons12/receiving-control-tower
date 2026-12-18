@@ -1,5 +1,6 @@
 /* TV dashboard: dark theme, readable across the room. Sizes are for a 1920x1080 stage. */
-html, body { margin: 0; height: 100%; overflow: hidden; background: #0E1621; cursor: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0E1621; }
+body.idle { cursor: none; }
 #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; box-sizing: border-box;
   background: #0E1621; color: #E9EEF5; padding: 40px 48px; display: flex; flex-direction: column; gap: 28px; }
 

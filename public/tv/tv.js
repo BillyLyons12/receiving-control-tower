@@ -100,6 +100,16 @@
   addEventListener('error', (e) => { e.preventDefault(); });
   addEventListener('unhandledrejection', (e) => { e.preventDefault(); });
 
+  // Hide the mouse pointer after 3 seconds without movement, so it doesn't sit on the TV.
+  let idleTimer;
+  function wake() {
+    document.body.classList.remove('idle');
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => document.body.classList.add('idle'), 3000);
+  }
+  addEventListener('mousemove', wake);
+  wake();
+
   clock();
   setInterval(clock, 5000);
   setInterval(() => { if (board) draw(); }, 15000);   // keep the minutes counting
