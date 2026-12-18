@@ -255,6 +255,15 @@ function makeApi(db, config) {
       return after;
     },
 
+    // Removes a truck completely (for typos and duplicates). Undo puts it back.
+    deleteLoad(id, page) {
+      const before = q.load.get(id);
+      if (!before) throw new Error('That load no longer exists.');
+      db.prepare('DELETE FROM loads WHERE id = ?').run(id);
+      audit(page, 'delete', id, before, null);
+      return before;
+    },
+
     // Scheduler (or a driver at the iPad) marks a truck as arrived.
     checkIn(id, driver, page) {
       const l = q.load.get(id);

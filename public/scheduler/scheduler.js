@@ -311,6 +311,7 @@
       ...(l.checkin_at && l.status !== 'out' ? [['unarrive', 'Not arrived after all']] : []),
       ...(l.status === 'out' ? [['reopen', 'Undo check-out (back to door)']] : []),
       ...(gone ? [['restore', 'Put back on the schedule']] : [['cancel', 'Cancelled', 'danger'], ['noshow', 'No-show', 'danger']]),
+      ['delete', 'Delete (typo or duplicate)', 'danger'],
       '-',
       ['undo', 'Undo last change'],
     ];
@@ -340,6 +341,11 @@
         case 'cancel': await patch(l.id, { status: 'cancelled', door: null }, true); toast('Marked cancelled.', '', { label: 'Undo', run: undo }); load(); break;
         case 'noshow': await patch(l.id, { status: 'noshow', door: null }, true); toast('Marked as a no-show.', '', { label: 'Undo', run: undo }); load(); break;
         case 'restore': await patch(l.id, { status: 'expected' }); load(); break;
+        case 'delete':
+          $('#delete-title').textContent = `Delete ${l.vendor || 'this truck'}${l.pos ? ' (PO ' + l.pos + ')' : ''}?`;
+          $('#delete-form').dataset.id = l.id;
+          $('#delete-dialog').showModal();
+          break;
         case 'undo': undo(); break;
       }
     } catch { /* toast shown */ }
@@ -359,6 +365,16 @@
     const f = e.target, body = {};
     for (const el of f.elements) if (el.name) body[el.name] = el.value;
     try { await patch(f.dataset.id, body); $('#edit-dialog').close(); load(); } catch { /* shown */ }
+  });
+
+  $('#delete-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await api('DELETE', '/api/loads/' + e.target.dataset.id);
+      $('#delete-dialog').close();
+      toast('Deleted.', '', { label: 'Undo', run: undo });
+      load();
+    } catch (err) { toast(err.message, 'error'); }
   });
 
   let dateMode = 'move', dateFor = null;

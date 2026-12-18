@@ -121,6 +121,11 @@ app.patch('/api/loads/:id', needPin, handle((req) => {
   broadcast('loads', { date: load.sched_date, from: before && before.sched_date });
   return { load, duplicates: store.duplicatePos(load.sched_date, load.pos, load.id) };
 }));
+app.delete('/api/loads/:id', needPin, handle((req) => {
+  const load = store.deleteLoad(id(req), page(req));
+  broadcast('loads', { date: load.sched_date });
+  return { ok: true };
+}));
 app.post('/api/loads/:id/checkin', needPin, handle((req) => {
   const load = store.checkIn(id(req), {}, page(req));
   broadcast('loads', { date: load.sched_date });

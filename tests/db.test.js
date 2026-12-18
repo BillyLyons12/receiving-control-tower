@@ -63,3 +63,12 @@ test('driver check-in: match, unscheduled, already here, auto-assign', () => {
   s.createLoad({ sched_date: today, pos: '1111111', vendor: 'X', temp: 'REF' });
   assert.strictEqual(s.driverCheckIn({ pos: '1111111', driver_name: 'Z', driver_company: 'Y' }).load.status, 'yard');
 });
+
+test('delete and undo delete', () => {
+  const s = db.open(config);
+  const a = s.createLoad({ sched_date: '2026-12-18', pos: '5', vendor: 'DUP' });
+  s.deleteLoad(a.id);
+  assert.strictEqual(s.getLoad(a.id), undefined);
+  s.undoLast();
+  assert.strictEqual(s.getLoad(a.id).vendor, 'DUP');
+});
