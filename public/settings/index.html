@@ -86,6 +86,12 @@
   </section>
 
   <section>
+    <h2>Addresses for the iPad and other computers</h2>
+    <p class="sub">Type one of these into Safari on the iPad, or into a browser on another computer on the same network. If the number-style address changes after a reboot, ask for this PC to always get the same one (see docs\GO-LIVE.md in the app folder).</p>
+    <div id="addresses"></div>
+  </section>
+
+  <section>
     <h2>Backups</h2>
     <p class="sub">The database is copied every night (after 2 AM, or as soon as the app is back on), and copies older than 30 days are removed.</p>
     <p id="backup-info" style="margin:0 0 12px"></p>
@@ -155,13 +161,21 @@
         <span style="color:var(--muted);font-size:14px">Saved in: ${b.folders.map(esc).join('<br>')}</span>`;
     } catch { /* shown elsewhere */ }
   }
+  async function loadAddresses() {
+    try {
+      const a = await api('GET', '/api/addresses');
+      const hosts = [...a.ips, a.name.toLowerCase() + '.local'];
+      $('#addresses').innerHTML = hosts.map((h) => `<p style="margin:0 0 6px">iPad: <b>http://${esc(h)}:${a.port}/checkin</b>
+        <span style="color:var(--muted)"> · Schedule: http://${esc(h)}:${a.port}/</span></p>`).join('');
+    } catch { /* shown elsewhere */ }
+  }
   $('#backup-now').addEventListener('click', async () => {
     try { await api('POST', '/api/backup'); toast('Backup saved.'); loadBackup(); } catch (e) { toast(e.message, 'error'); }
   });
 
   startClock($('#clock'));
   window.RApp.onSignedOut = () => location.reload();
-  requirePin(() => { load(); loadBackup(); live(() => load().catch(() => {})); });
+  requirePin(() => { load(); loadBackup(); loadAddresses(); live(() => load().catch(() => {})); });
 })();
 </script>
 </body>

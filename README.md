@@ -21,6 +21,8 @@ The starting PIN is **1234**. Change it on the Settings page.
 
 To stop it, close the black window. To start again, double-click start.bat.
 
+**For the real setup on the ThinkCentre** (starts by itself with Windows, TV, iPad, power and backups), follow [docs/GO-LIVE.md](docs/GO-LIVE.md).
+
 ## Emailing the schedule
 
 On the schedule, click **Email schedule**. Pick the days (the day you're looking at, today, or the rest of the week / next week), tick who gets it, and click **Open email**. Two things happen:

@@ -3,7 +3,21 @@
 //   /           Scheduler (PIN)        /checkin   Driver check-in (iPad)
 //   /tv         TV dashboard           /settings  Settings (PIN)
 const path = require('path');
+const fs = require('fs');
 const config = require('./config.json');
+
+// When the PC starts the app by itself (install-autostart.bat) there is no window,
+// so "--log" sends messages to logs\app.log instead. The file is kept under 5 MB.
+if (process.argv.includes('--log')) {
+  const dir = path.join(__dirname, 'logs');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'app.log');
+  try { if (fs.statSync(file).size > 5e6) fs.renameSync(file, file + '.old'); } catch { /* no log yet */ }
+  const out = fs.createWriteStream(file, { flags: 'a' });
+  const write = (...a) => out.write(`${new Date().toLocaleString('en-US', { timeZone: config.timezone })}  ${a.join(' ')}\n`);
+  console.log = write; console.error = write;
+  process.on('uncaughtException', (e) => { write('CRASH', e.stack || e); process.exit(1); });
+}
 process.env.TZ = config.timezone; // all times are local dock time
 
 const express = require('express');
@@ -230,11 +244,18 @@ app.use('/checkin', express.static(path.join(pub, 'checkin')));
 app.get('/history', (req, res) => res.sendFile(path.join(pub, 'history', 'index.html')));
 app.use('/history', express.static(path.join(pub, 'history')));
 
+// This PC's network addresses, so the laptop and iPad know where to go.
+function addresses() {
+  const os = require('os');
+  const ips = Object.values(os.networkInterfaces()).flat()
+    .filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => i.address);
+  return { port: config.port, name: os.hostname(), ips };
+}
+app.get('/api/addresses', needPin, (req, res) => res.json(addresses()));
+
 const server = app.listen(config.port, () => {
   console.log(`Receiving Control Tower running at http://localhost:${config.port}/`);
-  // Print this PC's network addresses so the laptop and iPad know where to go.
-  const ips = Object.values(require('os').networkInterfaces()).flat()
-    .filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => i.address);
+  const { ips } = addresses();
   for (const ip of ips) {
     console.log(`  Scheduler: http://${ip}:${config.port}/    iPad: http://${ip}:${config.port}/checkin`);
   }
@@ -242,7 +263,8 @@ const server = app.listen(config.port, () => {
 server.on('error', (e) => {
   if (e.code === 'EADDRINUSE') {
     console.error(`\nThe app is already running (something is using port ${config.port}).`);
-    console.error('Close the other black window, or end "Node.js JavaScript Runtime" in Task Manager, then start again.\n');
+    console.error('If you ran install-autostart.bat, it is already running in the background: just open http://localhost:' + config.port + '/');
+    console.error('Otherwise close the other black window, then start again.\n');
   } else console.error(e);
   process.exit(1);
 });
