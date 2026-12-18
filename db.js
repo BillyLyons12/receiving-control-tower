@@ -2,7 +2,7 @@
 // The database is one SQLite file (data/receiving.db). Back it up by copying it.
 const path = require('path');
 const crypto = require('crypto');
-const Database = require('better-sqlite3');
+const { openDatabase } = require('./sqlite');
 const T = require('./public/shared/time');
 const Doors = require('./public/shared/doors');
 
@@ -16,7 +16,7 @@ const EDITABLE = ['sched_date', 'appt_time', 'pos', 'vendor', 'carrier', 'pallet
 
 function open(config) {
   const file = config.database === ':memory:' ? ':memory:' : path.resolve(__dirname, config.database);
-  const db = new Database(file);
+  const db = openDatabase(file);
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   migrate(db, config);

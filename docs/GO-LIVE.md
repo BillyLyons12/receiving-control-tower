@@ -2,6 +2,16 @@
 
 Do these once, in order. Plan on about an hour. Steps marked **(IT)** may need whoever manages the network or the PC if you don't have the access.
 
+## 0. For IT (application allowlisting, firewall)
+
+Share this section with IT before setup.
+
+- **The only program that runs is Node.js** (`node.exe`, the current LTS version from nodejs.org, signed by the OpenJS Foundation). The app itself is JavaScript, HTML and CSS files in its folder (for example `C:\ReceivingControlTower`), which Node reads. There are no other executables or compiled add-ons. The database uses SQLite built into Node.
+- **Network:** it listens on TCP port **3000** so the dock iPad and the scheduler's laptop can reach it on the local network. It makes no outbound connections. `setup.bat` downloads the JavaScript packages from the npm registry once, at install.
+- **Runs as:** a scheduled task named "Receiving Control Tower" under the SYSTEM account, started at boot (`install-autostart.bat` creates it, `remove-autostart.bat` removes it).
+- **Data:** one SQLite file, `data\receiving.db`, with nightly copies in `backups\`. It holds the receiving schedule, driver names, companies and phone numbers. No passwords except the scheduler PIN, which is stored hashed.
+- **Source code:** a private GitHub repository, available to IT on request.
+
 ## 1. The ThinkCentre
 
 1. Install **Node.js LTS** from <https://nodejs.org> (all default options).
