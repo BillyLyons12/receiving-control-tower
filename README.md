@@ -6,7 +6,7 @@ The live receiving system for the Opa-locka dock. It replaces the scheduler's Ex
 |---|---|---|
 | Schedule | `http://<this-pc>:3000/` | Scheduler (PIN) |
 | Settings | `http://<this-pc>:3000/settings` | Scheduler / manager (PIN) |
-| TV dashboard | `http://localhost:3000/tv` | Office TV (coming in Phase 2) |
+| TV dashboard | `http://localhost:3000/tv` | Office TV (any browser can open it too) |
 | Driver check-in | `http://<this-pc>:3000/checkin` | iPad at the gate (coming in Phase 3) |
 
 The starting PIN is **1234**. Change it on the Settings page.
@@ -21,6 +21,12 @@ The starting PIN is **1234**. Change it on the Settings page.
 
 To stop it, close the black window. To start again, double-click start.bat.
 
+## The TV
+
+On the ThinkCentre, double-click **tv-kiosk.bat**. It waits for the app to be running, then opens the dashboard full screen in Edge. To have the TV come back by itself after a reboot, press Win+R, type `shell:startup`, and put a shortcut to `tv-kiosk.bat` in the folder that opens. Press Alt+F4 to get out of full screen.
+
+The TV never shows an error page. If it loses the server it keeps the last picture and shows a small "Reconnecting…" in the corner, then catches up by itself. When the app is updated and restarted, the TV reloads itself to pick up the new version.
+
 Other computers on the same network can open it at `http://<this-pc's-IP>:3000/`. Windows may ask whether to allow Node.js through the firewall the first time: allow it on **private** networks.
 
 ## Where things live
@@ -29,7 +35,7 @@ Other computers on the same network can open it at `http://<this-pc's-IP>:3000/`
 server.js        The web server: pages, the API and live updates
 db.js            The database: tables, rules (door checks, undo) and every query
 config.json      Port, time zone, the doors (20-33, dry 30-33) and first-run defaults
-public/          The pages (scheduler, settings) plus shared styles, font and helpers
+public/          The pages (scheduler, settings, tv) plus shared styles, font and helpers
 tools/           import-excel.js for the one-time Excel import
 data/            receiving.db, the live database (one file)
 backups/         Nightly copies (Phase 4)

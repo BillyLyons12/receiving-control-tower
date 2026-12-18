@@ -8,7 +8,7 @@
     "overdue_min": 60,
     "late_grace_min": 15,
     "auto_assign": false,
-    "receivers": ["CORY", "DC", "WF", "DIEGO", "AM", "RQ"],
+    "receivers": [],
     "scheduler_pin": "1234"
   }
 }

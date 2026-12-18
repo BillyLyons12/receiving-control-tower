@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Receiving dashboard</title>
+<link rel="icon" href="/shared/favicon.svg">
+<link rel="stylesheet" href="/shared/base.css">
+<link rel="stylesheet" href="/tv/tv.css">
+</head>
+<body data-page="tv">
+<!-- Drawn at 1920x1080 and scaled to fit whatever screen the TV is. -->
+<div id="stage">
+  <header class="head">
+    <div class="title"><h1>Receiving</h1><span>Opa-locka · Doors 20–33</span></div>
+    <div class="stats">
+      <div class="stat"><span>At doors</span><b id="s-door">–</b></div>
+      <div class="stat"><span>In yard</span><b id="s-yard">–</b></div>
+      <div class="stat"><span>Overdue</span><b id="s-over" class="over">–</b></div>
+      <div class="stat"><span>Done today</span><b id="s-done">–</b></div>
+      <div class="stat clock"><span id="c-date"></span><b id="c-time"></b></div>
+    </div>
+  </header>
+  <div class="body">
+    <div class="doors" id="doors"></div>
+    <aside class="side">
+      <h2>Waiting in yard</h2>
+      <div id="yard" class="yard"></div>
+      <h2>Last checked out</h2>
+      <div id="done" class="done"></div>
+    </aside>
+  </div>
+  <footer class="legend">
+    <span><i class="k open"></i><span>Open</span></span>
+    <span><i class="k ok"></i><span>On time, under <em class="warn-min">30</em> min</span></span>
+    <span><i class="k warn"></i><span><em class="warn-min">30</em>–<em class="over-min">60</em> min</span></span>
+    <span><i class="k bad"></i><span>Over <em class="over-min">60</em> min</span></span>
+    <span class="note"><span>Minutes from driver check-in · bar fills at <em class="over-min">60</em> min</span></span>
+  </footer>
+  <div id="conn">Reconnecting…</div>
+</div>
+<script src="/shared/time.js"></script>
+<script src="/shared/app.js"></script>
+<script src="/tv/tv.js"></script>
+</body>
+</html>

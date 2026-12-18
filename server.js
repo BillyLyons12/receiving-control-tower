@@ -64,14 +64,17 @@ const page = (req) => req.get('X-Page') || 'api';
 const id = (req) => Number(req.params.id);
 
 // ---------- Read-only data (used by every page, including the TV) ----------
+// Changes each time the server starts, so the TV reloads itself after an update.
+const VERSION = T.stamp();
 app.get('/api/board', handle(() => ({
+  version: VERSION,
   now: T.stamp(),
   today: T.dateKey(),
   settings: store.getSettings(),
   doors: store.doors(),
   onSite: store.onSite(),
   recentOut: store.recentOut(4),
-  todayLoads: store.loadsForDate(T.dateKey()),
+  doneToday: store.doneToday(),
 })));
 
 // ---------- Scheduler data ----------
@@ -153,9 +156,11 @@ app.use('/shared', express.static(path.join(pub, 'shared')));
 app.get('/', (req, res) => res.sendFile(path.join(pub, 'scheduler', 'index.html')));
 app.use('/scheduler', express.static(path.join(pub, 'scheduler')));
 app.use('/settings', express.static(path.join(pub, 'settings')));
+app.get('/tv', (req, res) => res.sendFile(path.join(pub, 'tv', 'index.html')));
+app.use('/tv', express.static(path.join(pub, 'tv')));
 
 // Pages still to come show a friendly note instead of an error.
-for (const [url, name] of [['/tv', 'The TV dashboard'], ['/checkin', 'Driver check-in'], ['/history', 'History']]) {
+for (const [url, name] of [['/checkin', 'Driver check-in'], ['/history', 'History']]) {
   app.get(url, (req, res) => res.send(`<!doctype html><meta charset="utf-8"><title>${name}</title>
     <link rel="stylesheet" href="/shared/base.css"><div style="padding:60px;font-size:20px"><b>${name}</b> is coming in a later step.
     <p><a href="/">Back to the schedule</a></p></div>`));

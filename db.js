@@ -145,6 +145,7 @@ function makeApi(db, config) {
       ORDER BY appt_time IS NULL, appt_time, id`),
     onSite: db.prepare(`SELECT * FROM loads WHERE status IN ('yard','door') ORDER BY checkin_at`),
     recentOut: db.prepare(`SELECT * FROM loads WHERE status = 'out' ORDER BY checkout_at DESC LIMIT ?`),
+    doneSince: db.prepare(`SELECT COUNT(*) AS n FROM loads WHERE status = 'out' AND checkout_at >= ?`),
     dayCounts: db.prepare(`SELECT sched_date AS date, COUNT(*) AS trucks, COALESCE(SUM(pallets),0) AS pallets
       FROM loads WHERE sched_date BETWEEN ? AND ? AND status NOT IN ('cancelled','noshow') GROUP BY sched_date`),
     days: db.prepare('SELECT * FROM days WHERE date BETWEEN ? AND ?'),
@@ -198,6 +199,7 @@ function makeApi(db, config) {
     loadsForDate: (date) => q.loadsForDate.all(date),
     onSite: () => q.onSite.all(),
     recentOut: (n = 4) => q.recentOut.all(n),
+    doneToday: () => q.doneSince.get(T.dateKey() + 'T00:00:00').n,
     doors: () => q.doors.all(),
     recipients: () => q.recipients.all(),
     getSettings,
