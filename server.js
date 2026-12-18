@@ -166,8 +166,15 @@ for (const [url, name] of [['/checkin', 'Driver check-in'], ['/history', 'Histor
     <p><a href="/">Back to the schedule</a></p></div>`));
 }
 
-app.listen(config.port, () => {
+const server = app.listen(config.port, () => {
   console.log(`Receiving Control Tower running at http://localhost:${config.port}/`);
+});
+server.on('error', (e) => {
+  if (e.code === 'EADDRINUSE') {
+    console.error(`\nThe app is already running (something is using port ${config.port}).`);
+    console.error('Close the other black window, or end "Node.js JavaScript Runtime" in Task Manager, then start again.\n');
+  } else console.error(e);
+  process.exit(1);
 });
 
 module.exports = { app, store };
