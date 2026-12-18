@@ -23,8 +23,13 @@
   </div>
   <h1 data-t="title">Driver check-in</h1>
 
+  <div class="kind" role="group" aria-label="Drop off or pick up">
+    <button type="button" data-kind="delivery" class="on" data-t="drop">Dropping off</button>
+    <button type="button" data-kind="pickup" data-t="pick">Picking up</button>
+  </div>
+
   <div class="field big">
-    <label for="po" data-t="po">PO number</label>
+    <label for="po"><span data-t="po">PO number</span> <small id="po-opt" data-t="poPickup" hidden>Optional for pick-ups</small></label>
     <input id="po" name="pos" inputmode="numeric" autocomplete="off" autocorrect="off" spellcheck="false" data-ph="poHint">
     <div id="matches" class="matches" aria-live="polite"></div>
     <p class="err" id="err-po"></p>
@@ -41,10 +46,6 @@
       <input id="trailer" name="trailer" autocomplete="off" autocorrect="off" autocapitalize="characters"></div>
   </div>
 
-  <div class="kind" role="group" aria-label="Drop off or pick up">
-    <button type="button" data-kind="delivery" class="on" data-t="drop">Dropping off</button>
-    <button type="button" data-kind="pickup" data-t="pick">Picking up</button>
-  </div>
   <button type="submit" class="go" id="go" data-t="go">Check in</button>
 </form>
 

@@ -343,7 +343,9 @@ function makeApi(db, config) {
     driverCheckIn(f) {
       const name = String(f.driver_name || '').trim(), company = String(f.driver_company || '').trim();
       const posTyped = String(f.pos || '').split(/[^\d]+/).filter(Boolean);
-      if (!posTyped.length) throw Object.assign(new Error('PO number is required.'), { code: 'po' });
+      const pickup = f.load_type === 'pickup';
+      // Pick-up drivers usually have no PO (Billy, Dec 18). Deliveries still need one.
+      if (!posTyped.length && !pickup) throw Object.assign(new Error('PO number is required.'), { code: 'po' });
       if (!name) throw Object.assign(new Error('Your name is required.'), { code: 'name' });
       if (!company) throw Object.assign(new Error('Company is required.'), { code: 'company' });
       const today = T.dateKey();
@@ -352,7 +354,14 @@ function makeApi(db, config) {
       return db.transaction(() => {
         const todays = q.loadsForDate.all(today).filter((l) => !['cancelled', 'noshow', 'out'].includes(l.status));
         let load = f.load_id ? todays.find((l) => l.id === Number(f.load_id)) : null;
-        if (!load) load = todays.find((l) => l.pos.split('/').some((p) => posTyped.includes(p)));
+        if (!load && posTyped.length) load = todays.find((l) => l.pos.split('/').some((p) => posTyped.includes(p)));
+        if (!load && !posTyped.length) {
+          // No PO: match today's waiting pick-ups by company name, but only if exactly one fits.
+          const co = company.toUpperCase().replace(/[^A-Z0-9]/g, '');
+          const fits = todays.filter((l) => l.load_type === 'pickup' && !['yard', 'door'].includes(l.status) && co.length >= 3 &&
+            [l.vendor, l.carrier].some((v) => { const x = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return x.length >= 3 && (x.includes(co) || co.includes(x)); }));
+          if (fits.length === 1) load = fits[0];
+        }
         if (load && (load.status === 'yard' || load.status === 'door')) {
           return { result: 'already', load };
         }

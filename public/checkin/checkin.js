@@ -7,7 +7,7 @@
 
   const TEXT = {
     en: {
-      title: 'Driver check-in', po: 'PO number', poHint: 'Type any one of your PO numbers',
+      title: 'Driver check-in', po: 'PO number', poPickup: 'Optional for pick-ups', poHint: 'Type any one of your PO numbers',
       name: 'Your name', company: 'Company', phone: 'Cell phone', phoneHint: 'So we can reach you',
       trailer: 'Trailer number', optional: 'Optional', drop: 'Dropping off', pick: 'Picking up', go: 'Check in',
       tapReset: 'Tap anywhere to finish',
@@ -17,11 +17,12 @@
       thanks: (n) => `Thanks${n ? ', ' + n : ''}.`, backIn: 'Back in at', door: (d) => `Door ${d}`,
       checkedIn: "You're checked in.", wait: 'Please wait in the yard', waitSub: 'Watch the board in the office or listen for your name.',
       notOnSchedule: "This PO isn't on today's schedule, so the office will confirm it.",
+      notOnScheduleNoPo: 'The office will confirm your pick-up.',
       already: 'You are already checked in.', seeOffice: 'Please see the receiving office.',
       offline: "Can't reach the office system right now. Please see the receiving office.",
     },
     es: {
-      title: 'Registro de conductores', po: 'Número de PO', poHint: 'Escriba uno de sus números de PO',
+      title: 'Registro de conductores', po: 'Número de PO', poPickup: 'Opcional si viene a recoger', poHint: 'Escriba uno de sus números de PO',
       name: 'Su nombre', company: 'Compañía', phone: 'Celular', phoneHint: 'Para poder contactarle',
       trailer: 'Número de tráiler', optional: 'Opcional', drop: 'Vengo a entregar', pick: 'Vengo a recoger', go: 'Registrarme',
       tapReset: 'Toque la pantalla para terminar',
@@ -31,6 +32,7 @@
       thanks: (n) => `Gracias${n ? ', ' + n : ''}.`, backIn: 'Diríjase a la', door: (d) => `Puerta ${d}`,
       checkedIn: 'Ya está registrado.', wait: 'Por favor espere en el patio', waitSub: 'Mire la pantalla en la oficina o espere a que lo llamen.',
       notOnSchedule: 'Este PO no está en el horario de hoy; la oficina lo confirmará.',
+      notOnScheduleNoPo: 'La oficina confirmará su recogida.',
       already: 'Usted ya está registrado.', seeOffice: 'Por favor pase a la oficina de recibo.',
       offline: 'No hay conexión con la oficina. Por favor pase a la oficina de recibo.',
     },
@@ -52,6 +54,8 @@
   function setKind(k) {
     kind = k;
     document.querySelectorAll('[data-kind]').forEach((b) => b.classList.toggle('on', b.dataset.kind === k));
+    $('#po-opt').hidden = k !== 'pickup';
+    if (k === 'pickup') clearErr('po');
   }
   document.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => { lang = b.dataset.lang; applyLang(); touch(); }));
   document.querySelectorAll('[data-kind]').forEach((b) => b.addEventListener('click', () => { setKind(b.dataset.kind); touch(); }));
@@ -120,7 +124,7 @@
       load_id: picked ? picked.id : null,
     };
     let bad = false;
-    if (!body.pos.replace(/\D/g, '')) { showErr('po', t('needPo')); bad = true; }
+    if (!body.pos.replace(/\D/g, '') && kind !== 'pickup') { showErr('po', t('needPo')); bad = true; }
     if (!body.driver_name) { showErr('name', t('needName')); bad = true; }
     if (!body.driver_company) { showErr('company', t('needCompany')); bad = true; }
     if (bad) return;
@@ -156,7 +160,7 @@
       card.innerHTML = `${check}<span class="line">${esc(t('thanks', first))} ${esc(t('backIn'))}</span><span class="door">${esc(t('door', r.door))}</span>${poLine}`;
     } else {
       card.innerHTML = `${check}<span class="line">${esc(t('checkedIn'))}</span><span class="wait">${esc(t('wait'))}</span>
-        <span class="sub">${esc(t('waitSub'))}</span>${r.result === 'unscheduled' ? `<span class="sub">${esc(t('notOnSchedule'))}</span>` : ''}${poLine}`;
+        <span class="sub">${esc(t('waitSub'))}</span>${r.result === 'unscheduled' ? `<span class="sub">${esc(t(po && po.trim() ? 'notOnSchedule' : 'notOnScheduleNoPo'))}</span>` : ''}${poLine}`;
     }
     $('#done').hidden = false;
     clearTimeout(doneTimer);

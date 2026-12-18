@@ -59,6 +59,14 @@ test('driver check-in: match, unscheduled, already here, auto-assign', () => {
   assert.strictEqual(c.load.vendor, 'ACME FREIGHT');
   assert.strictEqual(c.load.load_type, 'pickup');
   assert.strictEqual(c.load.status, 'yard');        // unscheduled: no auto door
+  // Pick-ups need no PO: matched by company when exactly one scheduled pick-up fits.
+  s.createLoad({ sched_date: today, appt_time: '9', vendor: 'SYSCO', carrier: 'RYDER', load_type: 'pickup', temp: 'DRY' });
+  const d = s.driverCheckIn({ pos: '', driver_name: 'Max', driver_company: 'Ryder Trucking', load_type: 'pickup' });
+  assert.strictEqual(d.result, 'matched');
+  assert.strictEqual(d.load.vendor, 'SYSCO');
+  const e = s.driverCheckIn({ pos: '', driver_name: 'Sam', driver_company: 'Nobody Inc', load_type: 'pickup' });
+  assert.strictEqual(e.result, 'unscheduled');
+  assert.strictEqual(e.load.pos, '');
   s.updateSettings({ auto_assign: false });
   s.createLoad({ sched_date: today, pos: '1111111', vendor: 'X', temp: 'REF' });
   assert.strictEqual(s.driverCheckIn({ pos: '1111111', driver_name: 'Z', driver_company: 'Y' }).load.status, 'yard');
