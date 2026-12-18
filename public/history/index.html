@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Receiving history</title>
+<link rel="icon" href="/shared/favicon.svg">
+<link rel="stylesheet" href="/shared/base.css">
+<style>
+  main { padding: 20px 28px 48px; display: flex; flex-direction: column; gap: 16px; }
+  .filters { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; background: #fff; border: 1px solid #E1E6ED; border-radius: 14px; padding: 16px 18px; }
+  .filters .field { margin: 0; }
+  .filters input[type=date] { width: 170px; }
+  .filters input[type=search] { width: 280px; }
+  .quick { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; }
+  .tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+  .tile { background: #fff; border: 1px solid #E1E6ED; border-radius: 14px; padding: 14px 16px; }
+  .tile span { font-size: 13px; color: var(--muted); font-weight: 600; }
+  .tile b { display: block; font-size: 30px; font-weight: 800; margin-top: 2px; }
+  .sheet { background: #fff; border-radius: 14px; border: 1px solid #E1E6ED; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; min-width: 1200px; }
+  th { text-align: left; font-size: 12px; font-weight: 700; color: var(--muted); background: var(--head); padding: 10px 8px; border-bottom: 1px solid #E1E6ED; position: sticky; top: 0; }
+  td { padding: 9px 8px; border-bottom: 1px solid var(--line); font-size: 14px; white-space: nowrap; }
+  td.v { font-weight: 600; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+  td.m { color: var(--muted); max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+  .dw { font-weight: 700; }
+  .dw.warn { color: var(--warn-ink); } .dw.over { color: var(--over-ink); }
+  .st { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 6px; background: var(--line); color: var(--muted); }
+  .st.out { background: #E3F5EA; color: var(--done); } .st.door, .st.yard { background: var(--ref-bg); color: var(--ref); }
+  .st.noshow, .st.cancelled { background: var(--over-bg); color: var(--over-ink); }
+  .late { color: var(--late); font-weight: 600; }
+  .empty { padding: 40px; text-align: center; color: var(--muted); }
+  .note { font-size: 13px; color: var(--muted); margin: 0; }
+  @media (max-width: 1100px) { .tiles { grid-template-columns: repeat(3, 1fr); } }
+</style>
+</head>
+<body data-page="history">
+<header class="topbar">
+  <span class="brand">Receiving</span>
+  <nav style="display:flex;gap:28px">
+    <a href="/">Schedule</a>
+    <a href="/tv" target="_blank">Dashboard</a>
+    <a href="/history" class="active">History</a>
+    <a href="/settings/">Settings</a>
+  </nav>
+  <span class="clock" id="clock"></span>
+</header>
+<main>
+  <form class="filters" id="filters">
+    <div class="field"><label for="from">From</label><input id="from" type="date" required></div>
+    <div class="field"><label for="to">To</label><input id="to" type="date" required></div>
+    <div class="field"><label for="q">Vendor, carrier, PO or driver</label><input id="q" type="search" placeholder="e.g. BRIDOR or 1270387" autocomplete="off"></div>
+    <button class="btn primary" type="submit">Search</button>
+    <div class="quick">
+      <button type="button" class="btn" data-range="today">Today</button>
+      <button type="button" class="btn" data-range="week">Last 7 days</button>
+      <button type="button" class="btn" data-range="month">Last 30 days</button>
+      <button type="button" class="btn" id="export">Export to Excel</button>
+    </div>
+  </form>
+  <div class="tiles">
+    <div class="tile"><span>Trucks</span><b id="t-trucks">–</b></div>
+    <div class="tile"><span>Done</span><b id="t-done">–</b></div>
+    <div class="tile"><span>Average time on site</span><b id="t-avg">–</b></div>
+    <div class="tile"><span id="t-over-label">Over 60 min</span><b id="t-over">–</b></div>
+    <div class="tile"><span>Arrived on time</span><b id="t-ontime">–</b></div>
+    <div class="tile"><span>No-shows</span><b id="t-noshow">–</b></div>
+  </div>
+  <div class="sheet">
+    <table>
+      <thead><tr><th>DATE</th><th>APPT</th><th>TIME IN</th><th>TIME OUT</th><th>ON SITE</th><th>DOOR</th><th>PO'S</th><th>VENDOR</th><th>CARRIER</th><th>PLTS</th><th>TEMP</th><th>RCVR</th><th>DRIVER</th><th>STATUS</th></tr></thead>
+      <tbody id="rows"><tr><td colspan="14" class="empty">Loading…</td></tr></tbody>
+    </table>
+  </div>
+  <p class="note" id="note">"On site" is minutes from check-in to check-out. "Arrived on time" counts trucks that checked in by their appointment plus the grace period in Settings.</p>
+</main>
+<div id="conn">Reconnecting…</div>
+<script src="/shared/time.js"></script>
+<script src="/shared/app.js"></script>
+<script>
+(function () {
+  const { api, toast, esc, startClock, requirePin } = window.RApp;
+  const T = window.RTime;
+  const $ = (s) => document.querySelector(s);
+  const STATUS = { expected: 'Expected', yard: 'In yard', door: 'At door', out: 'Done', cancelled: 'Cancelled', noshow: 'No-show' };
+  const fmtDate = (k) => T.fromStamp(k).toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric' });
+  const hm = (m) => (m == null ? '–' : m < 60 ? m + 'm' : Math.floor(m / 60) + 'h ' + (m % 60) + 'm');
+
+  function setRange(r) {
+    const today = T.dateKey();
+    $('#to').value = today;
+    $('#from').value = r === 'today' ? today : T.addDays(today, r === 'week' ? -6 : -29);
+  }
+  function params() {
+    return `from=${$('#from').value}&to=${$('#to').value}&q=${encodeURIComponent($('#q').value.trim())}`;
+  }
+  async function search() {
+    if (!$('#from').value || !$('#to').value) return toast('Pick a start and end date.', 'error');
+    try {
+      const h = await api('GET', '/api/history?' + params());
+      const s = h.summary;
+      $('#t-trucks').textContent = s.trucks;
+      $('#t-done').textContent = s.done;
+      $('#t-avg').textContent = hm(s.avg_dwell);
+      $('#t-over-label').textContent = `Over ${h.overdue_min} min`;
+      $('#t-over').textContent = s.over;
+      $('#t-ontime').textContent = s.on_time_pct == null ? '–' : s.on_time_pct + '%';
+      $('#t-noshow').textContent = s.no_shows;
+      $('#rows').innerHTML = h.rows.length ? h.rows.map((l) => {
+        const cls = l.dwell == null ? '' : l.dwell >= h.overdue_min ? 'over' : l.dwell >= h.warn_min ? 'warn' : '';
+        return `<tr>
+          <td>${esc(fmtDate(l.sched_date))}</td>
+          <td>${esc(T.formatAppt(l.appt_time))}</td>
+          <td class="${l.on_time === false ? 'late' : ''}" title="${l.on_time === false ? 'Arrived late' : ''}">${l.checkin_at ? esc(T.formatClock(l.checkin_at)) : ''}</td>
+          <td>${l.checkout_at ? esc(T.formatClock(l.checkout_at)) : ''}</td>
+          <td><span class="dw ${cls}">${l.dwell == null ? '' : hm(l.dwell)}</span></td>
+          <td>${l.door ?? ''}</td>
+          <td>${esc(l.pos)}</td>
+          <td class="v" title="${esc(l.vendor)}">${esc(l.vendor)}${l.load_type === 'pickup' ? ' <span class="st">PICK UP</span>' : ''}</td>
+          <td class="m">${esc(l.carrier !== l.vendor ? l.carrier : '')}</td>
+          <td>${l.pallets ?? ''}</td>
+          <td>${l.temp ? `<span class="pill ${l.temp}">${l.temp}</span>` : ''}</td>
+          <td>${esc(l.receiver || '')}</td>
+          <td class="m" title="${esc([l.driver_name, l.driver_company, l.driver_phone].filter(Boolean).join(' · '))}">${esc(l.driver_name || '')}</td>
+          <td><span class="st ${l.status}">${STATUS[l.status] || l.status}</span></td></tr>`;
+      }).join('') : '<tr><td colspan="14" class="empty">No trucks match.</td></tr>';
+      $('#note').textContent = (h.truncated ? 'Showing the first 2,000 trucks; narrow the dates or use Export for all of them. ' : '') +
+        '"On site" is minutes from check-in to check-out. "Arrived on time" counts trucks that checked in by their appointment plus the grace period in Settings.';
+    } catch (e) { toast(e.message, 'error'); }
+  }
+  $('#filters').addEventListener('submit', (e) => { e.preventDefault(); search(); });
+  document.querySelectorAll('[data-range]').forEach((b) => b.addEventListener('click', () => { setRange(b.dataset.range); search(); }));
+  $('#export').addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.href = '/api/history/export?' + params();
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+
+  startClock($('#clock'));
+  window.RApp.onSignedOut = () => location.reload();
+  requirePin(async () => {
+    try { const b = await api('GET', '/api/board'); T.syncNow(b.now); } catch { /* use this computer's clock */ }
+    setRange('week');
+    search();
+  });
+})();
+</script>
+</body>
+</html>

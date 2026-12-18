@@ -72,3 +72,20 @@ test('delete and undo delete', () => {
   s.undoLast();
   assert.strictEqual(s.getLoad(a.id).vendor, 'DUP');
 });
+
+test('history: dwell, on-time and search', () => {
+  const s = db.open(config);
+  const a = s.createLoad({ sched_date: '2026-12-18', appt_time: '7', pos: '1270387', vendor: 'BRIDOR', pallets: 20 });
+  s.updateLoad(a.id, { checkin_at: '2026-12-18T07:05:00', checkout_at: '2026-12-18T08:15:00', status: 'out' });
+  const b = s.createLoad({ sched_date: '2026-12-18', appt_time: '8', pos: '2', vendor: 'UNFI' });
+  s.updateLoad(b.id, { checkin_at: '2026-12-18T09:00:00', checkout_at: '2026-12-18T09:20:00', status: 'out' });
+  s.createLoad({ sched_date: '2026-12-18', pos: '3', vendor: 'NOPE', status: 'noshow' });
+  const h = s.history({ from: '2026-12-18', to: '2026-12-18' });
+  assert.strictEqual(h.summary.done, 2);
+  assert.strictEqual(h.summary.avg_dwell, 45);     // (70 + 20) / 2
+  assert.strictEqual(h.summary.over, 1);
+  assert.strictEqual(h.summary.on_time_pct, 50);   // Bridor on time, UNFI an hour late
+  assert.strictEqual(h.summary.no_shows, 1);
+  assert.strictEqual(s.history({ from: '2026-12-18', to: '2026-12-18', q: 'bri' }).rows.length, 1);
+  assert.strictEqual(s.history({ from: '2026-12-18', to: '2026-12-18', q: '1270' }).rows.length, 1);
+});

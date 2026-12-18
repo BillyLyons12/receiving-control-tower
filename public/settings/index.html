@@ -34,6 +34,7 @@
   <nav style="display:flex;gap:28px">
     <a href="/">Schedule</a>
     <a href="/tv" target="_blank">Dashboard</a>
+    <a href="/history">History</a>
     <a href="/settings/" class="active">Settings</a>
   </nav>
   <span class="clock" id="clock"></span>
@@ -82,6 +83,13 @@
     <h2>Auto-assign</h2>
     <p class="sub">When a driver checks in on the iPad, give them an open door right away: dry to 31–32, big loads to 20–22, smaller to 23–27, spread out where possible. If nothing fits they wait in the yard and you assign by hand.</p>
     <label class="toggle"><input type="checkbox" id="auto_assign"> Auto-assign doors at check-in</label>
+  </section>
+
+  <section>
+    <h2>Backups</h2>
+    <p class="sub">The database is copied every night (after 2 AM, or as soon as the app is back on), and copies older than 30 days are removed.</p>
+    <p id="backup-info" style="margin:0 0 12px"></p>
+    <button class="btn" id="backup-now" type="button">Back up now</button>
   </section>
 
   <section>
@@ -139,9 +147,21 @@
     const r = data.recipients.find((x) => x.id === Number(c.dataset.def));
     try { await api('POST', '/api/recipients', { name: r.name, email: r.email, default_on: c.checked }); load(); } catch (err) { toast(err.message, 'error'); } });
 
+  async function loadBackup() {
+    try {
+      const b = await api('GET', '/api/backup');
+      const when = b.last ? window.RTime.fromStamp(b.last).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'none yet';
+      $('#backup-info').innerHTML = `Last backup: <b>${esc(when)}</b>${b.error ? ` <span style="color:var(--over-ink);font-weight:600">${esc(b.error)}</span>` : ''}<br>
+        <span style="color:var(--muted);font-size:14px">Saved in: ${b.folders.map(esc).join('<br>')}</span>`;
+    } catch { /* shown elsewhere */ }
+  }
+  $('#backup-now').addEventListener('click', async () => {
+    try { await api('POST', '/api/backup'); toast('Backup saved.'); loadBackup(); } catch (e) { toast(e.message, 'error'); }
+  });
+
   startClock($('#clock'));
   window.RApp.onSignedOut = () => location.reload();
-  requirePin(() => { load(); live(() => load().catch(() => {})); });
+  requirePin(() => { load(); loadBackup(); live(() => load().catch(() => {})); });
 })();
 </script>
 </body>

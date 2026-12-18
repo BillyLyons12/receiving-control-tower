@@ -182,6 +182,31 @@ app.get('/api/export/schedule', needPin, async (req, res) => {
   }
 });
 
+// ---------- History ----------
+app.get('/api/history', needPin, handle((req) => store.history({ from: String(req.query.from), to: String(req.query.to), q: req.query.q })));
+app.get('/api/history/export', needPin, async (req, res) => {
+  try {
+    const from = String(req.query.from), to = String(req.query.to);
+    const h = store.history({ from, to, q: req.query.q, limit: 100000 });
+    const buf = await exporter.buildHistory(h.rows);
+    const name = `Receiving history ${from} to ${to}.xlsx`;
+    res.set({ 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename="${name}"` });
+    res.send(Buffer.from(buf));
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+});
+
+// ---------- Backups ----------
+const backups = require('./backup').start(store.db, config);
+app.get('/api/backup', needPin, handle(() => backups.status()));
+app.post('/api/backup', needPin, async (req, res) => {
+  const s = await backups.runBackup('by hand');
+  if (s.error) return res.status(500).json({ error: s.error });
+  res.json(s);
+});
+
 // ---------- Settings ----------
 app.get('/api/settings', needPin, handle(() => ({ settings: store.getSettings(), doors: store.doors(), recipients: store.recipients() })));
 app.put('/api/settings', needPin, handle((req) => { const s = store.updateSettings(req.body, page(req)); broadcast('settings'); return s; }));
@@ -202,11 +227,8 @@ app.use('/tv', express.static(path.join(pub, 'tv')));
 // Pages still to come show a friendly note instead of an error.
 app.get('/checkin', (req, res) => res.sendFile(path.join(pub, 'checkin', 'index.html')));
 app.use('/checkin', express.static(path.join(pub, 'checkin')));
-for (const [url, name] of [['/history', 'History']]) {
-  app.get(url, (req, res) => res.send(`<!doctype html><meta charset="utf-8"><title>${name}</title>
-    <link rel="stylesheet" href="/shared/base.css"><div style="padding:60px;font-size:20px"><b>${name}</b> is coming in a later step.
-    <p><a href="/">Back to the schedule</a></p></div>`));
-}
+app.get('/history', (req, res) => res.sendFile(path.join(pub, 'history', 'index.html')));
+app.use('/history', express.static(path.join(pub, 'history')));
 
 const server = app.listen(config.port, () => {
   console.log(`Receiving Control Tower running at http://localhost:${config.port}/`);

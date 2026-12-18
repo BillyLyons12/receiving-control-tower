@@ -62,13 +62,21 @@ config.json      Port, time zone, the doors (20-33, dry 30-33) and first-run def
 public/          The pages (scheduler, settings, tv, checkin) plus shared styles, font and helpers
 tools/           import-excel.js for the one-time Excel import
 data/            receiving.db, the live database (one file)
-backups/         Nightly copies (Phase 4)
+backups/         Nightly copies of the database
 tests/           Automatic checks: run "npm test"
 ```
 
+## History
+
+The History page (top menu, needs the PIN) searches past days by date range and by vendor, carrier, PO or driver. The tiles at the top show trucks, done, average time on site, trucks over the overdue limit, on-time arrivals and no-shows. **Export to Excel** downloads exactly what is on screen.
+
 ## Backing up and restoring
 
-Everything is in `data\receiving.db`. To back up by hand, stop the app and copy that file. To restore, stop the app, put the copy back as `data\receiving.db`, and start it again. Nightly automatic backups come in Phase 4.
+The app copies its database every night after 2 AM into the `backups` folder and keeps 30 days. If the PC was off at 2 AM, it makes the copy as soon as it starts. Settings has a **Back up now** button and shows when the last copy was made.
+
+To also keep a copy off the PC, put a folder path in `config.json` under `backup` → `extraFolder`, for example a OneDrive folder: `"extraFolder": "C:\\Users\\you\\OneDrive\\Receiving backups"`. The hour and the days to keep are there too.
+
+To restore: close the app's black window, drag a file from `backups` (named `receiving-YYYY-MM-DD.db`) onto `restore.bat`, then double-click `start.bat`. The database you replaced is kept in `data` as `receiving-before-restore-<date>.db` in case you change your mind.
 
 ## How it fits together
 

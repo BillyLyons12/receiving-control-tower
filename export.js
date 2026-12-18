@@ -93,4 +93,33 @@ async function buildSchedule(days) {
   return wb.xlsx.writeBuffer();
 }
 
-module.exports = { buildSchedule, fileName, shortDay };
+// History export: one row per truck with driver details and dwell time.
+async function buildHistory(rows) {
+  const cols = [
+    ['Date', 11, 'mm-dd-yy'], ['Appt', 10, 'h:mm AM/PM'], ['PO', 26], ['Vendor', 28], ['Carrier', 22], ['Type', 9],
+    ['Pallets', 8], ['Temp', 7], ['Cases', 8], ['Time in', 10, 'h:mm AM/PM'], ['Door', 7], ['Time out', 10, 'h:mm AM/PM'],
+    ['Dwell (min)', 11], ['On time', 9], ['Receiver', 10], ['Breakdown', 10], ['Driver', 20], ['Driver company', 22],
+    ['Driver phone', 15], ['Trailer', 12], ['Status', 12], ['Not on schedule', 15], ['Notes', 30],
+  ];
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Receiving history', { views: [{ state: 'frozen', ySplit: 1 }] });
+  ws.columns = cols.map(([, width]) => ({ width }));
+  const head = ws.addRow(cols.map(([h]) => h));
+  head.font = { bold: true };
+  head.eachCell((c) => { c.border = BORDER; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE3ECFE' } }; });
+  const STATUS = { expected: 'Expected', yard: 'In yard', door: 'At door', out: 'Done', cancelled: 'Cancelled', noshow: 'No-show' };
+  for (const l of rows) {
+    const r = ws.addRow([
+      excelDate(l.sched_date), l.appt_time ? excelTime(l.appt_time) : 'No appt', l.pos, l.vendor, l.carrier,
+      l.load_type === 'pickup' ? 'Pick-up' : 'Delivery', l.pallets, l.temp, l.cases,
+      l.checkin_at ? stampTime(l.checkin_at) : null, l.door, l.checkout_at ? stampTime(l.checkout_at) : null,
+      l.dwell, l.on_time == null ? null : l.on_time ? 'Yes' : 'Late', l.receiver, l.checkin_at ? (l.breakdown ? 'Y' : 'N') : null,
+      l.driver_name, l.driver_company, l.driver_phone, l.trailer, STATUS[l.status] || l.status, l.unscheduled ? 'Yes' : null, l.notes,
+    ]);
+    cols.forEach(([, , fmt], i) => { if (fmt) r.getCell(i + 1).numFmt = fmt; });
+  }
+  ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: cols.length } };
+  return wb.xlsx.writeBuffer();
+}
+
+module.exports = { buildSchedule, buildHistory, fileName, shortDay };

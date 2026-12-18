@@ -286,6 +286,39 @@ function makeApi(db, config) {
       return api.updateLoad(id, { checkout_at: T.stamp(), status: 'out' }, page, 'checkout');
     },
 
+    // ---------- History ----------
+    // Trucks between two dates, optionally matching text (vendor, carrier,
+    // PO, driver or company). Adds dwell minutes and whether they were on time.
+    history({ from, to, q: text, limit = 2000 }) {
+      if (!/^\d{4}-\d\d-\d\d$/.test(from) || !/^\d{4}-\d\d-\d\d$/.test(to)) throw new Error('Pick a start and end date.');
+      const like = '%' + String(text || '').trim().toUpperCase().replace(/[%_]/g, '') + '%';
+      const rows = db.prepare(`SELECT * FROM loads WHERE sched_date BETWEEN ? AND ?
+        AND (? = '%%' OR UPPER(vendor) LIKE ? OR UPPER(carrier) LIKE ? OR pos LIKE ? OR UPPER(COALESCE(driver_name,'')) LIKE ? OR UPPER(COALESCE(driver_company,'')) LIKE ?)
+        ORDER BY sched_date DESC, appt_time IS NULL, appt_time, id LIMIT ?`)
+        .all(from, to, like, like, like, like, like, like, limit + 1);
+      const s = getSettings();
+      const out = rows.slice(0, limit).map((l) => {
+        const dwell = l.checkin_at ? T.minutesSince(l.checkin_at, l.checkout_at || undefined) : null;
+        let onTime = null;
+        if (l.checkin_at && l.appt_time) {
+          const due = T.fromStamp(l.sched_date + 'T' + l.appt_time).getTime() + s.late_grace_min * 60000;
+          onTime = T.fromStamp(l.checkin_at).getTime() <= due;
+        }
+        return { ...l, dwell, on_time: onTime };
+      });
+      const done = out.filter((l) => l.status === 'out' && l.dwell != null);
+      const timed = out.filter((l) => l.on_time != null);
+      const summary = {
+        trucks: out.filter((l) => !['cancelled', 'noshow'].includes(l.status)).length,
+        done: done.length,
+        avg_dwell: done.length ? Math.round(done.reduce((a, l) => a + l.dwell, 0) / done.length) : null,
+        over: done.filter((l) => l.dwell >= s.overdue_min).length,
+        on_time_pct: timed.length ? Math.round((100 * timed.filter((l) => l.on_time).length) / timed.length) : null,
+        no_shows: out.filter((l) => l.status === 'noshow').length,
+      };
+      return { rows: out, summary, truncated: rows.length > limit, overdue_min: s.overdue_min, warn_min: s.warn_min };
+    },
+
     // ---------- Driver check-in (iPad) ----------
     // Today's trucks that match what the driver typed: 4+ digits of a PO, or
     // 3+ letters of the vendor/carrier. Only a few fields, and at most 5 rows.
