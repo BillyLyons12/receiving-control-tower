@@ -21,6 +21,15 @@ The starting PIN is **1234**. Change it on the Settings page.
 
 To stop it, close the black window. To start again, double-click start.bat.
 
+## Emailing the schedule
+
+On the schedule, click **Email schedule**. Pick the days (the day you're looking at, today, or the rest of the week / next week), tick who gets it, and click **Open email**. Two things happen:
+
+1. `Schedule Opa-locka Fri 12-18.xlsx` saves to Downloads, laid out like the old sheet (same columns, green day rows, yellow "fully booked" rows, pick-ups shaded blue).
+2. A new Outlook email opens from your own account with the people, subject and a short note filled in. Drag the file in from Downloads and click Send.
+
+"+ Add someone" saves new people for next time; the list is also on the Settings page. For the email to open in Outlook, Outlook needs to be the default email app on that computer (Windows Settings → Apps → Default apps → Outlook).
+
 ## The TV
 
 On the ThinkCentre, double-click **tv-kiosk.bat**. It waits for the app to be running, then opens the dashboard full screen in Edge. To have the TV come back by itself after a reboot, press Win+R, type `shell:startup`, and put a shortcut to `tv-kiosk.bat` in the folder that opens. Press Alt+F4 to get out of full screen.
@@ -47,6 +56,7 @@ Other computers on the same network can open it at `http://<this-pc's-IP>:3000/`
 
 ```
 server.js        The web server: pages, the API and live updates
+export.js        Builds the Excel file for Email schedule
 db.js            The database: tables, rules (door checks, undo) and every query
 config.json      Port, time zone, the doors (20-33, dry 30-33) and first-run defaults
 public/          The pages (scheduler, settings, tv, checkin) plus shared styles, font and helpers

@@ -441,7 +441,98 @@
   }
   $('#undo').addEventListener('click', undo);
   $('#print').addEventListener('click', () => window.print());
-  $('#email').addEventListener('click', () => toast('Emailing the schedule is coming in a later step.'));
+  // ---------- Email schedule ----------
+  // Saves the .xlsx to Downloads, then opens a pre-filled email in Outlook.
+  const email = { days: [], people: [], pick: 'viewed' };
+  const dayLabel = (k) => T.fromStamp(k).toLocaleDateString('en-US', { weekday: 'short' }) + ' ' + (T.fromStamp(k).getMonth() + 1) + '/' + T.fromStamp(k).getDate();
+  const fileDay = (k) => T.fromStamp(k).toLocaleDateString('en-US', { weekday: 'short' }) + ' ' + k.slice(5, 7) + '-' + k.slice(8, 10);
+  function emailChoices() {
+    const today = T.dateKey(), viewed = state.date;
+    // "Rest of the week": the viewed day through Friday. On a Friday, next week instead.
+    const wd = T.fromStamp(viewed).getDay();
+    const start = wd === 5 || wd === 6 || wd === 0 ? T.businessDays(T.addDays(viewed, 1), 1)[0] : viewed;
+    const weekDays = [];
+    for (let k = start; T.fromStamp(k).getDay() >= 1 && T.fromStamp(k).getDay() <= 5; k = T.addDays(k, 1)) weekDays.push(k);
+    const opts = [];
+    if (today !== viewed) opts.push({ key: 'today', label: 'Today', days: [today] });
+    opts.push({ key: 'viewed', label: dayLabel(viewed), days: [viewed] });
+    opts.push({ key: 'week', label: start === viewed ? 'Rest of the week' : 'Next week', days: weekDays });
+    return opts;
+  }
+  function drawEmail() {
+    const opts = emailChoices();
+    const chosen = opts.find((o) => o.key === email.pick) || opts.find((o) => o.key === 'viewed');
+    email.days = chosen.days;
+    $('#email-days').innerHTML = opts.map((o) => `<button type="button" data-pick="${o.key}" class="${o === chosen ? 'on' : ''}"
+      title="${o.days.map(dayLabel).join(', ')}">${esc(o.label)}</button>`).join('');
+    $('#email-people').innerHTML = email.people.length ? email.people.map((p) => `<label>
+      <input type="checkbox" data-email="${esc(p.email)}" ${p.on ? 'checked' : ''}><b>${esc(p.name)}</b><span>${esc(p.email)}</span></label>`).join('')
+      : '<p class="none">No one saved yet. Use "+ Add someone" below (they\'re kept for next time).</p>';
+    const d = email.days;
+    $('#email-filename').textContent = `Schedule Opa-locka ${d.length === 1 ? fileDay(d[0]) : fileDay(d[0]) + ' to ' + fileDay(d[d.length - 1])}.xlsx`;
+    emailCounts();
+    const n = email.people.filter((p) => p.on).length;
+    $('#email-go').textContent = n ? `Open email to ${n} ${n === 1 ? 'person' : 'people'}` : 'Open email';
+  }
+  $('#email').addEventListener('click', async () => {
+    try {
+      const list = await api('GET', '/api/recipients');
+      const was = Object.fromEntries(email.people.map((p) => [p.email, p.on]));
+      email.people = list.map((r) => ({ name: r.name, email: r.email, on: r.email in was ? was[r.email] : !!r.default_on }));
+    } catch (e) { toast(e.message, 'error'); return; }
+    email.pick = 'viewed';
+    $('#email-msg').textContent = '';
+    $('#email-add').hidden = true;
+    drawEmail();
+    $('#email-dialog').showModal();
+  });
+  $('#email-days').addEventListener('click', (e) => { const b = e.target.closest('[data-pick]'); if (b) { email.pick = b.dataset.pick; drawEmail(); } });
+  $('#email-people').addEventListener('change', (e) => {
+    const p = email.people.find((x) => x.email === e.target.dataset.email);
+    if (p) { p.on = e.target.checked; drawEmail(); }
+  });
+  $('#email-add-toggle').addEventListener('click', () => { $('#email-add').hidden = false; $('#email-add-name').focus(); });
+  $('#email-add-save').addEventListener('click', async () => {
+    const name = $('#email-add-name').value.trim(), mail = $('#email-add-email').value.trim();
+    try {
+      const list = await api('POST', '/api/recipients', { name: name || mail, email: mail, default_on: true });
+      const was = Object.fromEntries(email.people.map((p) => [p.email, p.on]));
+      email.people = list.map((r) => ({ name: r.name, email: r.email, on: r.email in was ? was[r.email] : true }));
+      $('#email-add-name').value = ''; $('#email-add-email').value = ''; $('#email-add').hidden = true;
+      $('#email-msg').textContent = '';
+      drawEmail();
+    } catch (err) { $('#email-msg').textContent = err.message; }
+  });
+  $('#email-add-email').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#email-add-save').click(); } });
+  // Truck counts for the email body, fetched when the days change.
+  async function emailCounts() {
+    const d = email.days;
+    email.counts = await api('GET', `/api/strip?from=${d[0]}&to=${d[d.length - 1]}`).then((r) => r.counts).catch(() => ({}));
+  }
+  // Everything here runs right away on the click: browsers only let a page
+  // open Outlook (mailto:) as a direct result of a click.
+  $('#email-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const days = email.days;
+    const to = email.people.filter((p) => p.on).map((p) => p.email);
+    // 1. Download the Excel file (the server sends it as an attachment).
+    const a = document.createElement('a');
+    a.href = '/api/export/schedule?days=' + days.join(',');
+    a.download = $('#email-filename').textContent;
+    document.body.appendChild(a); a.click(); a.remove();
+    // 2. Open the email.
+    let trucks = 0, pallets = 0;
+    for (const k of days) { const c = (email.counts || {})[k]; if (c) { trucks += c.trucks; pallets += c.pallets; } }
+    const when = days.length === 1 ? dayLabel(days[0]) : `${dayLabel(days[0])} to ${dayLabel(days[days.length - 1])}`;
+    const subject = `Opa-locka receiving schedule – ${when}`;
+    const body = `Hi all,\n\nAttached is the Opa-locka receiving schedule for ${when}` +
+      (trucks ? ` (${trucks} truck${trucks === 1 ? '' : 's'}, ${pallets} pallets)` : '') + `.\n\nThanks`;
+    const mailto = `mailto:${to.map(encodeURIComponent).join(',')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    window.__lastMailto = mailto;   // handy for checking
+    setTimeout(() => { location.href = mailto; }, 400);
+    $('#email-dialog').close();
+    toast('Excel file saved to Downloads. Drag it into the email, then Send.');
+  });
   $('#mark-full').addEventListener('click', async () => {
     const day = state.data.day;
     if (day.is_full) {

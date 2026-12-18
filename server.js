@@ -162,6 +162,26 @@ app.put('/api/days/:date', needPin, handle((req) => {
   return day;
 }));
 
+// ---------- Email schedule: the Excel file ----------
+// GET /api/export/schedule?days=2026-12-18,2026-12-21
+const exporter = require('./export');
+app.get('/api/export/schedule', needPin, async (req, res) => {
+  try {
+    const days = String(req.query.days || '').split(',').filter((d) => /^\d{4}-\d\d-\d\d$/.test(d)).sort();
+    if (!days.length || days.length > 31) return res.status(400).json({ error: 'Pick at least one day.' });
+    const buf = await exporter.buildSchedule(days.map((date) => ({ date, day: store.getDay(date), loads: store.loadsForDate(date) })));
+    const name = exporter.fileName(days);
+    res.set({
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename="${name}"; filename*=UTF-8''${encodeURIComponent(name)}`,
+    });
+    res.send(Buffer.from(buf));
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "Couldn't build the Excel file. Please try again." });
+  }
+});
+
 // ---------- Settings ----------
 app.get('/api/settings', needPin, handle(() => ({ settings: store.getSettings(), doors: store.doors(), recipients: store.recipients() })));
 app.put('/api/settings', needPin, handle((req) => { const s = store.updateSettings(req.body, page(req)); broadcast('settings'); return s; }));
