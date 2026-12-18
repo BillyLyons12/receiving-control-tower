@@ -7,7 +7,7 @@ The live receiving system for the Opa-locka dock. It replaces the scheduler's Ex
 | Schedule | `http://<this-pc>:3000/` | Scheduler (PIN) |
 | Settings | `http://<this-pc>:3000/settings` | Scheduler / manager (PIN) |
 | TV dashboard | `http://localhost:3000/tv` | Office TV (any browser can open it too) |
-| Driver check-in | `http://<this-pc>:3000/checkin` | iPad at the gate (coming in Phase 3) |
+| Driver check-in | `http://<this-pc>:3000/checkin` | iPad at the gate (no PIN) |
 
 The starting PIN is **1234**. Change it on the Settings page.
 
@@ -27,6 +27,20 @@ On the ThinkCentre, double-click **tv-kiosk.bat**. It waits for the app to be ru
 
 The TV never shows an error page. If it loses the server it keeps the last picture and shows a small "Reconnecting…" in the corner, then catches up by itself. When the app is updated and restarted, the TV reloads itself to pick up the new version.
 
+## The iPad at the gate
+
+1. Start the app on the ThinkCentre. The black window lists this PC's address, like `iPad: http://192.168.1.50:3000/checkin`.
+2. On the iPad (same Wi-Fi network), open **Safari** and go to that address.
+3. Tap the **Share** button → **Add to Home Screen** → **Add**. Open it from the new Home Screen icon so it runs full screen.
+4. **Settings → Display & Brightness → Auto-Lock → Never** (keep it on its charger).
+5. Lock it to the check-in page: **Settings → Accessibility → Guided Access → On**, set a passcode. Then open the check-in page and triple-click the top (or home) button → **Start**. Triple-click and enter the passcode to get out.
+
+How check-in works: the driver types a PO, and the iPad shows today's matching truck(s) to tap. With **auto-assign** on (Settings page), they get a door right away: dry loads to 31–32, big loads (15+ pallets, adjustable) to 20–22, smaller ones to 23–27, spread out so neighbors stay empty when possible. Otherwise they're told to wait in the yard. A PO that isn't on today's schedule still checks in, flagged "Not on schedule" on the scheduler, and always waits in the yard. The form clears itself after each driver and after 2 minutes of no use.
+
+## Doors
+
+Doors are listed in `config.json` (`doors.numbers`), with which ones are dry and which are the big-load doors. Change that list and restart to add or remove doors. Taking a door out of service for a while is done on the Settings page instead.
+
 Other computers on the same network can open it at `http://<this-pc's-IP>:3000/`. Windows may ask whether to allow Node.js through the firewall the first time: allow it on **private** networks.
 
 ## Where things live
@@ -35,7 +49,7 @@ Other computers on the same network can open it at `http://<this-pc's-IP>:3000/`
 server.js        The web server: pages, the API and live updates
 db.js            The database: tables, rules (door checks, undo) and every query
 config.json      Port, time zone, the doors (20-33, dry 30-33) and first-run defaults
-public/          The pages (scheduler, settings, tv) plus shared styles, font and helpers
+public/          The pages (scheduler, settings, tv, checkin) plus shared styles, font and helpers
 tools/           import-excel.js for the one-time Excel import
 data/            receiving.db, the live database (one file)
 backups/         Nightly copies (Phase 4)

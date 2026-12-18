@@ -5,8 +5,8 @@ const db = require('../db');
 
 test('load lifecycle, door rules and undo', () => {
   const s = db.open(config);
-  assert.strictEqual(s.doors().length, 14);
-  assert.deepStrictEqual(s.doors().filter((d) => d.zone === 'dry').map((d) => d.number), [30, 31, 32, 33]);
+  assert.strictEqual(s.doors().length, 10);
+  assert.deepStrictEqual(s.doors().filter((d) => d.zone === 'dry').map((d) => d.number), [31, 32]);
   const a = s.createLoad({ sched_date: '2026-12-18', appt_time: '10;00 AM', pos: '1272033 / 1264377', vendor: 'sirob', temp: 'redf', pallets: '3' });
   assert.strictEqual(a.appt_time, '10:00');
   assert.strictEqual(a.pos, '1272033/1264377');
@@ -17,7 +17,7 @@ test('load lifecycle, door rules and undo', () => {
   assert.strictEqual(b.appt_time, null);
   assert.strictEqual(s.assignDoor(a.id, 25).status, 'door');
   assert.throws(() => s.assignDoor(b.id, 25), /taken/);
-  assert.throws(() => s.assignDoor(b.id, 34), /no door 34/);
+  assert.throws(() => s.assignDoor(b.id, 30), /no door 30/);
   const out = s.checkOut(a.id);
   assert.strictEqual(out.status, 'out');
   assert.match(out.checkout_at, /^\d{4}-\d\d-\d\dT/);
@@ -36,4 +36,30 @@ test('PIN sign-in', () => {
   s.updateSettings({ pin: '9876' });
   assert.ok(!s.validSession(t));
   assert.ok(s.login('9876'));
+});
+
+test('driver check-in: match, unscheduled, already here, auto-assign', () => {
+  const s = db.open(config);
+  const T = require('../public/shared/time');
+  const today = T.dateKey();
+  s.createLoad({ sched_date: today, appt_time: '7', pos: '1270387', vendor: 'BRIDOR', temp: 'REF', pallets: 20 });
+  s.createLoad({ sched_date: today, appt_time: '8', pos: '1272033/1264377', vendor: 'SIROB', temp: 'DRY', pallets: 3 });
+  assert.deepStrictEqual(s.lookup('1270').map((r) => r.vendor), ['BRIDOR']);
+  assert.deepStrictEqual(s.lookup('sir').map((r) => r.vendor), ['SIROB']);
+  assert.deepStrictEqual(s.lookup('12'), []);
+  assert.throws(() => s.driverCheckIn({ pos: '', driver_name: 'A', driver_company: 'B' }), /PO/);
+  const a = s.driverCheckIn({ pos: '1264377', driver_name: 'Luis Perez', driver_company: 'XPO' });
+  assert.strictEqual(a.result, 'matched');
+  assert.strictEqual(a.load.door, 31);            // dry, auto-assign on by default
+  assert.strictEqual(s.driverCheckIn({ pos: '1264377', driver_name: 'Luis', driver_company: 'XPO' }).result, 'already');
+  const b = s.driverCheckIn({ pos: '1270387', driver_name: 'Ana', driver_company: 'AMISTAD' });
+  assert.strictEqual(b.load.door, 20);            // big cold
+  const c = s.driverCheckIn({ pos: '9999999', driver_name: 'Joe', driver_company: 'acme freight', load_type: 'pickup' });
+  assert.strictEqual(c.result, 'unscheduled');
+  assert.strictEqual(c.load.vendor, 'ACME FREIGHT');
+  assert.strictEqual(c.load.load_type, 'pickup');
+  assert.strictEqual(c.load.status, 'yard');        // unscheduled: no auto door
+  s.updateSettings({ auto_assign: false });
+  s.createLoad({ sched_date: today, pos: '1111111', vendor: 'X', temp: 'REF' });
+  assert.strictEqual(s.driverCheckIn({ pos: '1111111', driver_name: 'Z', driver_company: 'Y' }).load.status, 'yard');
 });

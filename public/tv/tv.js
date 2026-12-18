@@ -48,6 +48,8 @@
     const byDoor = new Map(atDoor.map((l) => [l.door, l]));
     const over = b.onSite.filter((l) => T.minutesSince(l.checkin_at) >= s.overdue_min).length;
 
+    $('door-label').textContent = 'Opa-locka' + (b.doorLabel ? ' · ' + b.doorLabel : '');
+    $('doors').style.gridTemplateColumns = `repeat(${Math.max(1, Math.ceil(b.doors.length / 2))}, minmax(0, 1fr))`;
     $('s-door').textContent = atDoor.length;
     $('s-yard').textContent = yard.length;
     $('s-over').textContent = over;

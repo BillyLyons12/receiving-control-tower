@@ -129,8 +129,9 @@
     } else if (l.checkin_at) {
       tin = `<span class="tin">${T.formatClock(l.checkin_at)}</span>`;
     } else if (l.status === 'expected') {
-      tin = late ? '<span class="tin late">Late</span> ' : '';
-      tin += `<button class="act arrive" data-act="arrive" title="The driver is here: start the timer now">Arrived</button>`;
+      // Late rows say "Late" in amber; hovering (or tapping) turns it into the Arrived button.
+      tin = `<button class="act arrive${late ? ' late' : ''}" data-act="arrive" title="The driver is here: start the timer now">` +
+        (late ? '<span class="l">Late</span>' : '') + '<span class="a">Arrived</span></button>';
     }
     // TIME OUT
     let tout = '';
@@ -268,15 +269,18 @@
     doorFor = l;
     const { doors, onSite } = state.data;
     const busy = new Map(onSite.filter((x) => x.status === 'door' && x.id !== l.id).map((x) => [x.door, x]));
-    const wantZone = l.temp === 'DRY' ? 'dry' : l.temp ? 'cold' : null;
+    const s = state.data.settings;
+    const suggest = window.RDoors.pickDoor(l, doors, onSite, s);
+    const size = (l.pallets || 0) >= (s.big_pallets || 15) ? 'big' : 'small';
     $('#door-title').textContent = `Assign a door: ${l.vendor || 'truck'}`;
-    $('#door-hint').textContent = wantZone === 'dry' ? 'Dry load. Doors 30 to 33 are highlighted.'
-      : wantZone === 'cold' ? `${l.temp} load. Cold doors are highlighted.` : 'Pick an open door.';
+    $('#door-hint').textContent = (l.temp === 'DRY' ? 'Dry load.' : `${l.temp || 'Cold'} load, ${l.pallets || '?'} pallets (${size}).`) +
+      (suggest ? ` Suggested: door ${suggest}.` : ' No door fits the rules right now; pick any open door or leave it in the yard.');
     $('#door-grid').innerHTML = doors.map((d) => {
       const who = busy.get(d.number);
       const off = !d.in_service;
-      const sub = off ? 'Closed' : who ? esc((who.vendor || 'Taken').slice(0, 12)) : d.zone === 'dry' ? 'Dry' : 'Cold';
-      return `<button data-door="${d.number}" ${off || who ? 'disabled' : ''} class="${wantZone === d.zone && !off && !who ? 'match' : ''}"
+      const kind = window.RDoors.kind(d);
+      const sub = off ? 'Closed' : who ? esc((who.vendor || 'Taken').slice(0, 12)) : d.number === suggest ? 'Suggested' : kind === 'dry' ? 'Dry' : kind === 'big' ? 'Big' : 'Small';
+      return `<button data-door="${d.number}" ${off || who ? 'disabled' : ''} class="${d.number === suggest ? 'match' : ''}"
         aria-label="Door ${d.number}, ${sub}">${d.number}<small>${sub}</small></button>`;
     }).join('');
     $('#door-dialog').showModal();

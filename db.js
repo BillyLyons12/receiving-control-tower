@@ -4,6 +4,7 @@ const path = require('path');
 const crypto = require('crypto');
 const Database = require('better-sqlite3');
 const T = require('./public/shared/time');
+const Doors = require('./public/shared/doors');
 
 const STATUSES = ['expected', 'yard', 'door', 'out', 'cancelled', 'noshow'];
 const TEMPS = ['REF', 'DRY', 'FRZ'];
@@ -62,7 +63,9 @@ const MIGRATIONS = [
    CREATE TABLE audit_log (id INTEGER PRIMARY KEY, at TEXT NOT NULL, page TEXT, action TEXT NOT NULL,
      load_id INTEGER, before TEXT, after TEXT, undone INTEGER NOT NULL DEFAULT 0);
    CREATE INDEX audit_load ON audit_log(load_id);
-   CREATE TABLE sessions (token TEXT PRIMARY KEY, created_at TEXT NOT NULL);`
+   CREATE TABLE sessions (token TEXT PRIMARY KEY, created_at TEXT NOT NULL);`,
+  // 2: big doors (20-22) vs small doors for auto-assign.
+  `ALTER TABLE doors ADD COLUMN size TEXT NOT NULL DEFAULT 'small';`,
 ];
 
 function migrate(db, config) {
@@ -73,10 +76,16 @@ function migrate(db, config) {
       db.pragma(`user_version = ${v + 1}`);
     })();
   }
-  // First-run defaults.
+  // Doors come from config.json. Doors no longer listed there are removed
+  // (unless a truck is at one right now); new ones are added.
   const d = config.doors;
   const addDoor = db.prepare('INSERT OR IGNORE INTO doors (number, zone) VALUES (?, ?)');
-  for (let n = d.first; n <= d.last; n++) addDoor.run(n, d.dry.includes(n) ? 'dry' : 'cold');
+  for (const n of d.numbers) addDoor.run(n, d.dry.includes(n) ? 'dry' : 'cold');
+  db.prepare(`UPDATE doors SET zone = CASE WHEN number IN (${d.dry.map(Number).join(',') || 'NULL'}) THEN 'dry' ELSE 'cold' END,
+    size = CASE WHEN number IN (${(d.big || []).map(Number).join(',') || 'NULL'}) THEN 'big' ELSE 'small' END`).run();
+  const keep = d.numbers.map(Number).join(',');
+  db.prepare(`DELETE FROM doors WHERE number NOT IN (${keep})
+    AND number NOT IN (SELECT door FROM loads WHERE status = 'door' AND door IS NOT NULL)`).run();
   const addSetting = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
   for (const [k, v] of Object.entries(config.defaults)) {
     if (k === 'scheduler_pin') addSetting.run('pin_hash', hashPin(String(v)));
@@ -268,6 +277,59 @@ function makeApi(db, config) {
       return api.updateLoad(id, { checkout_at: T.stamp(), status: 'out' }, page, 'checkout');
     },
 
+    // ---------- Driver check-in (iPad) ----------
+    // Today's trucks that match what the driver typed: 4+ digits of a PO, or
+    // 3+ letters of the vendor/carrier. Only a few fields, and at most 5 rows.
+    lookup(text) {
+      const raw = String(text || '').trim();
+      const digits = raw.replace(/\D/g, '');
+      const words = raw.replace(/[^a-z]/gi, '').toUpperCase();
+      const byPo = digits.length >= 4 && /^[\d\s/,.-]+$/.test(raw);
+      const byName = !byPo && words.length >= 3;
+      if (!byPo && !byName) return [];
+      const rows = q.loadsForDate.all(T.dateKey()).filter((l) => !['cancelled', 'noshow', 'out'].includes(l.status));
+      const hits = rows.filter((l) => byPo
+        ? l.pos.split('/').some((p) => p.startsWith(digits))
+        : (l.vendor + ' ' + l.carrier).replace(/[^A-Z]/g, '').includes(words));
+      return hits.slice(0, 5).map((l) => ({ id: l.id, vendor: l.vendor, carrier: l.carrier !== l.vendor ? l.carrier : '',
+        pos: l.pos, appt: T.formatAppt(l.appt_time), load_type: l.load_type, here: l.status === 'yard' || l.status === 'door' }));
+    },
+
+    // A driver checks in. Finds their truck on today's schedule (by the row they
+    // tapped, or by any PO they typed), or adds an unscheduled one, then starts
+    // the timer and, if auto-assign is on, gives them a door.
+    driverCheckIn(f) {
+      const name = String(f.driver_name || '').trim(), company = String(f.driver_company || '').trim();
+      const posTyped = String(f.pos || '').split(/[^\d]+/).filter(Boolean);
+      if (!posTyped.length) throw Object.assign(new Error('PO number is required.'), { code: 'po' });
+      if (!name) throw Object.assign(new Error('Your name is required.'), { code: 'name' });
+      if (!company) throw Object.assign(new Error('Company is required.'), { code: 'company' });
+      const today = T.dateKey();
+      const driver = { driver_name: name, driver_company: company, driver_phone: f.driver_phone || null, trailer: f.trailer || null };
+
+      return db.transaction(() => {
+        const todays = q.loadsForDate.all(today).filter((l) => !['cancelled', 'noshow', 'out'].includes(l.status));
+        let load = f.load_id ? todays.find((l) => l.id === Number(f.load_id)) : null;
+        if (!load) load = todays.find((l) => l.pos.split('/').some((p) => posTyped.includes(p)));
+        if (load && (load.status === 'yard' || load.status === 'door')) {
+          return { result: 'already', load };
+        }
+        if (!load) {
+          load = api.createLoad({ sched_date: today, appt_time: 'no appt', pos: posTyped.join('/'), vendor: company,
+            carrier: company, load_type: f.load_type === 'pickup' ? 'pickup' : 'delivery', source: 'walk-in', unscheduled: true }, 'checkin');
+        }
+        const extra = f.load_type ? { load_type: f.load_type === 'pickup' ? 'pickup' : 'delivery' } : {};
+        load = api.checkIn(load.id, { ...driver, ...extra }, 'checkin');
+        const s = getSettings();
+        // Trucks not on the schedule wait in the yard until the scheduler confirms them.
+        if (s.auto_assign && !load.unscheduled) {
+          const door = Doors.pickDoor(load, q.doors.all(), q.onSite.all(), s);
+          if (door) load = api.assignDoor(load.id, door, 'checkin');
+        }
+        return { result: load.unscheduled ? 'unscheduled' : 'matched', load };
+      })();
+    },
+
     // Puts back the most recent change that hasn't been undone yet.
     undoLast(page) {
       const last = db.prepare(`SELECT * FROM audit_log WHERE undone = 0 AND action NOT IN ('undo','settings')
@@ -292,7 +354,7 @@ function makeApi(db, config) {
 
     // Settings (the PIN is stored hashed and handled separately).
     updateSettings(fields, page) {
-      const allowed = ['warn_min', 'overdue_min', 'late_grace_min', 'auto_assign', 'receivers'];
+      const allowed = ['warn_min', 'overdue_min', 'late_grace_min', 'auto_assign', 'receivers', 'big_pallets'];
       const before = getSettings();
       for (const k of allowed) {
         if (!(k in fields)) continue;

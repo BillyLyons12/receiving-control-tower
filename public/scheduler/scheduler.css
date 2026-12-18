@@ -69,6 +69,11 @@ select.rcvr.missing { color: var(--over-ink); }
 .act { min-height: 30px; padding: 0 12px; border-radius: 7px; font-size: 13px; font-weight: 600; border: 0; background: var(--primary); color: #fff; }
 .act.assign { border: 1px solid var(--warn); background: #FFF4DB; color: var(--warn-ink); padding: 0 10px; }
 .act.arrive { background: transparent; border: 1px solid transparent; color: var(--faint); font-weight: 500; }
+.act.arrive.late { color: var(--late); font-weight: 700; padding-left: 0; }
+.act.arrive.late .a { display: none; }
+tr:hover .act.arrive.late, .act.arrive.late:focus { padding-left: 12px; }
+tr:hover .act.arrive.late .l, .act.arrive.late:focus .l { display: none; }
+tr:hover .act.arrive.late .a, .act.arrive.late:focus .a { display: inline; }
 tr:hover .act.arrive, .act.arrive:focus { border-color: var(--border); background: #fff; color: var(--ink); font-weight: 600; }
 button.door-num { border: 0; background: none; padding: 4px 6px; margin-left: -6px; border-radius: 6px; font-size: 15px; }
 button.door-num:hover { background: var(--ref-bg); }

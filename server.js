@@ -68,6 +68,7 @@ const id = (req) => Number(req.params.id);
 const VERSION = T.stamp();
 app.get('/api/board', handle(() => ({
   version: VERSION,
+  doorLabel: config.doors.label,
   now: T.stamp(),
   today: T.dateKey(),
   settings: store.getSettings(),
@@ -76,6 +77,20 @@ app.get('/api/board', handle(() => ({
   recentOut: store.recentOut(4),
   doneToday: store.doneToday(),
 })));
+
+// ---------- Driver check-in (iPad, no PIN) ----------
+app.get('/api/checkin/lookup', handle((req) => store.lookup(req.query.q)));
+app.post('/api/checkin', (req, res) => {
+  try {
+    const r = store.driverCheckIn(req.body || {});
+    if (r.result !== 'already') broadcast('loads', { date: r.load.sched_date });
+    // Only what the confirmation screen needs goes back to the iPad.
+    res.json({ result: r.result, door: r.load.status === 'door' ? r.load.door : null, vendor: r.load.vendor });
+  } catch (e) {
+    if (!e.code) console.error(e);
+    res.status(400).json({ error: e.message, field: e.code || null });
+  }
+});
 
 // ---------- Scheduler data ----------
 app.get('/api/day/:date', needPin, handle((req) => {
@@ -160,7 +175,9 @@ app.get('/tv', (req, res) => res.sendFile(path.join(pub, 'tv', 'index.html')));
 app.use('/tv', express.static(path.join(pub, 'tv')));
 
 // Pages still to come show a friendly note instead of an error.
-for (const [url, name] of [['/checkin', 'Driver check-in'], ['/history', 'History']]) {
+app.get('/checkin', (req, res) => res.sendFile(path.join(pub, 'checkin', 'index.html')));
+app.use('/checkin', express.static(path.join(pub, 'checkin')));
+for (const [url, name] of [['/history', 'History']]) {
   app.get(url, (req, res) => res.send(`<!doctype html><meta charset="utf-8"><title>${name}</title>
     <link rel="stylesheet" href="/shared/base.css"><div style="padding:60px;font-size:20px"><b>${name}</b> is coming in a later step.
     <p><a href="/">Back to the schedule</a></p></div>`));
@@ -168,6 +185,12 @@ for (const [url, name] of [['/checkin', 'Driver check-in'], ['/history', 'Histor
 
 const server = app.listen(config.port, () => {
   console.log(`Receiving Control Tower running at http://localhost:${config.port}/`);
+  // Print this PC's network addresses so the laptop and iPad know where to go.
+  const ips = Object.values(require('os').networkInterfaces()).flat()
+    .filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => i.address);
+  for (const ip of ips) {
+    console.log(`  Scheduler: http://${ip}:${config.port}/    iPad: http://${ip}:${config.port}/checkin`);
+  }
 });
 server.on('error', (e) => {
   if (e.code === 'EADDRINUSE') {

@@ -17,7 +17,7 @@
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
   .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; padding: 6px 6px 6px 14px; font-weight: 600; }
   .chip button { width: 28px; height: 28px; border-radius: 50%; border: 0; background: var(--line); font-size: 16px; line-height: 1; }
-  .doors { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+  .doors { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
   .doors button { min-height: 64px; border-radius: 10px; border: 1px solid var(--border); background: #fff; font-weight: 800; font-size: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
   .doors button small { font-size: 11px; font-weight: 600; color: var(--muted); }
   .doors button.off { background: var(--line); color: var(--faint); text-decoration: line-through; }
@@ -40,13 +40,14 @@
 </header>
 <main>
   <section>
-    <h2>Timers</h2>
-    <p class="sub">Minutes since the driver checked in. Rows and door cards turn amber, then red.</p>
+    <h2>Timers and load size</h2>
+    <p class="sub">Minutes since the driver checked in: rows and door cards turn amber, then red. Big loads go to the big doors (20–22) when doors are assigned.</p>
     <form id="timers" class="row">
       <div class="field"><label for="warn_min">Amber after (min)</label><input class="num" id="warn_min" type="number" min="1" max="600"></div>
       <div class="field"><label for="overdue_min">Red after (min)</label><input class="num" id="overdue_min" type="number" min="1" max="600"></div>
       <div class="field"><label for="late_grace_min">"Late" after appt + (min)</label><input class="num" id="late_grace_min" type="number" min="0" max="600"></div>
-      <button class="btn primary" type="submit">Save timers</button>
+      <div class="field"><label for="big_pallets">"Big" load from (pallets)</label><input class="num" id="big_pallets" type="number" min="1" max="60"></div>
+      <button class="btn primary" type="submit">Save</button>
     </form>
   </section>
 
@@ -79,7 +80,7 @@
 
   <section>
     <h2>Auto-assign</h2>
-    <p class="sub">When a driver checks in on the iPad, give them an open door right away instead of waiting for the scheduler.</p>
+    <p class="sub">When a driver checks in on the iPad, give them an open door right away: dry to 31–32, big loads to 20–22, smaller to 23–27, spread out where possible. If nothing fits they wait in the yard and you assign by hand.</p>
     <label class="toggle"><input type="checkbox" id="auto_assign"> Auto-assign doors at check-in</label>
   </section>
 
@@ -104,19 +105,19 @@
   async function load() {
     data = await api('GET', '/api/settings');
     const s = data.settings;
-    for (const k of ['warn_min', 'overdue_min', 'late_grace_min']) if (document.activeElement !== $('#' + k)) $('#' + k).value = s[k];
+    for (const k of ['warn_min', 'overdue_min', 'late_grace_min', 'big_pallets']) if (document.activeElement !== $('#' + k)) $('#' + k).value = s[k];
     $('#auto_assign').checked = !!s.auto_assign;
     $('#receivers').innerHTML = s.receivers.map((r) => `<span class="chip">${esc(r)}<button aria-label="Remove ${esc(r)}" data-r="${esc(r)}">&times;</button></span>`).join('') || '<span class="sub">None yet.</span>';
     $('#recipients').innerHTML = data.recipients.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.email)}</td>
       <td><input type="checkbox" data-def="${r.id}" ${r.default_on ? 'checked' : ''} aria-label="On by default"></td>
       <td><button class="btn small danger" data-del="${r.id}">Remove</button></td></tr>`).join('') || '<tr><td colspan="4" style="color:var(--muted)">Nobody yet. Add the people who get the daily schedule.</td></tr>';
     $('#doors').innerHTML = data.doors.map((d) => `<button class="${d.in_service ? '' : 'off'}" data-door="${d.number}" aria-pressed="${!d.in_service}">
-      ${d.number}<small>${d.in_service ? (d.zone === 'dry' ? 'Dry' : 'Cold') : 'Closed'}</small></button>`).join('');
+      ${d.number}<small>${d.in_service ? (d.zone === 'dry' ? 'Dry' : d.size === 'big' ? 'Big' : 'Small') : 'Closed'}</small></button>`).join('');
   }
   const save = async (body, msg) => { try { await api('PUT', '/api/settings', body); toast(msg); load(); } catch (e) { toast(e.message, 'error'); } };
 
   $('#timers').addEventListener('submit', (e) => { e.preventDefault();
-    save({ warn_min: $('#warn_min').value, overdue_min: $('#overdue_min').value, late_grace_min: $('#late_grace_min').value }, 'Timers saved.'); });
+    save({ warn_min: $('#warn_min').value, overdue_min: $('#overdue_min').value, late_grace_min: $('#late_grace_min').value, big_pallets: $('#big_pallets').value }, 'Saved.'); });
   $('#add-receiver').addEventListener('submit', (e) => { e.preventDefault();
     const v = $('#new-receiver').value.trim(); if (!v) return;
     $('#new-receiver').value = ''; save({ receivers: [...data.settings.receivers, v] }, 'Receiver added.'); });
