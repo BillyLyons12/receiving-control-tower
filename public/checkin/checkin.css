@@ -52,3 +52,4 @@ h1 { margin: 0; font-size: 46px; font-weight: 800; letter-spacing: -0.5px; }
 
 @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } #form { padding: 20px; } h1 { font-size: 34px; } }
 .org img[data-logo]:not([hidden]) + span .co { display: none; }
+.grid .wide { grid-column: 1 / -1; }

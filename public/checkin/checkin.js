@@ -125,7 +125,7 @@
     e.preventDefault();
     const body = {
       pos: $('#po').value, driver_name: $('#name').value.trim(), driver_company: $('#company').value.trim(),
-      driver_phone: $('#phone').value.trim(), trailer: $('#trailer').value.trim(), load_type: kind,
+      trailer: $('#trailer').value.trim(), load_type: kind,
       load_id: picked ? picked.id : null,
     };
     let bad = false;
@@ -193,7 +193,7 @@
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => { if ($('#done').hidden) reset(); }, 120000);
   }
-  ['#phone', '#trailer'].forEach((s) => $(s).addEventListener('input', touch));
+  ['#trailer'].forEach((s) => $(s).addEventListener('input', touch));
 
   applyLang();
 })();
