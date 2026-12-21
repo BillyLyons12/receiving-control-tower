@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Receiving settings</title>
-<link rel="icon" href="/shared/favicon.svg">
+<link rel="icon" href="/shared/icon-180.png">
 <link rel="stylesheet" href="/shared/base.css">
 <style>
   main { padding: 24px 28px 48px; max-width: 980px; display: grid; gap: 18px; }
@@ -87,7 +87,7 @@
 
   <section>
     <h2>Logo</h2>
-    <p class="sub">Shows on the schedule, the TV, the iPad and these pages. A PNG with a see-through background looks best; on the dark bars it sits on a white tag.</p>
+    <p class="sub">Shows on the schedule, the TV, the iPad and these pages. The Chef's Warehouse logo is built in. Upload a different one to replace it; Remove goes back to the built-in one. A PNG with a see-through background looks best.</p>
     <div class="row" style="align-items:center;gap:16px">
       <img id="logo-preview" alt="" style="height:64px;max-width:260px;object-fit:contain;border:1px solid var(--border);border-radius:8px;padding:6px;background:#fff" hidden>
       <span id="logo-none" class="sub" style="margin:0">No logo yet.</span>
@@ -173,13 +173,13 @@
         <span style="color:var(--muted);font-size:14px">Saved in: ${b.folders.map(esc).join('<br>')}</span>`;
     } catch { /* shown elsewhere */ }
   }
-  function drawLogo(v) {
+  function drawLogo(v, custom) {
     const has = v !== null && v !== undefined;
-    $('#logo-preview').hidden = !has; $('#logo-remove').hidden = !has; $('#logo-none').hidden = has;
+    $('#logo-preview').hidden = !has; $('#logo-remove').hidden = !custom; $('#logo-none').hidden = has;
     if (has) $('#logo-preview').src = '/logo?v=' + encodeURIComponent(v);
     window.RApp.showLogo(has ? v : null);
   }
-  async function loadLogo() { try { drawLogo((await api('GET', '/api/board')).logo); } catch { /* shown elsewhere */ } }
+  async function loadLogo() { try { const b = await api('GET', '/api/board'); drawLogo(b.logo, b.logoCustom); } catch { /* shown elsewhere */ } }
   $('#logo-file').addEventListener('change', async (e) => {
     const f = e.target.files[0]; e.target.value = '';
     if (!f) return;
@@ -187,11 +187,11 @@
       const res = await fetch('/api/logo', { method: 'POST', headers: { 'Content-Type': f.type }, body: f });
       const r = await res.json();
       if (!res.ok) throw new Error(r.error || 'Upload failed.');
-      drawLogo(r.logo); toast('Logo saved. The TV and iPad pick it up by themselves.');
+      drawLogo(r.logo, true); toast('Logo saved. The TV and iPad pick it up by themselves.');
     } catch (err) { toast(err.message, 'error'); }
   });
   $('#logo-remove').addEventListener('click', async () => {
-    try { await api('DELETE', '/api/logo'); drawLogo(null); toast('Logo removed.'); } catch (err) { toast(err.message, 'error'); }
+    try { const r = await api('DELETE', '/api/logo'); drawLogo(r.logo, false); toast('Back to the built-in logo.'); } catch (err) { toast(err.message, 'error'); }
   });
   async function loadAddresses() {
     try {

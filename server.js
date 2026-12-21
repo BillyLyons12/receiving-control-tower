@@ -85,8 +85,11 @@ function logoFile() {
     const f = path.join(dataDir, 'logo.' + ext);
     if (fs.existsSync(f)) return f;
   }
-  return null;
+  // Nothing uploaded: use the Chef's Warehouse logo that ships with the app.
+  const built = path.join(__dirname, 'public', 'shared', 'logo-default.png');
+  return fs.existsSync(built) ? built : null;
 }
+const uploadedLogo = () => logoFile() && !logoFile().endsWith('logo-default.png');
 const logoVersion = () => { const f = logoFile(); return f ? Math.round(fs.statSync(f).mtimeMs).toString(36) : null; };
 app.get('/logo', (req, res) => {
   const f = logoFile();
@@ -102,12 +105,12 @@ app.post('/api/logo', needPin, express.raw({ type: Object.keys(LOGO_TYPES), limi
   for (const e of Object.values(LOGO_TYPES)) fs.rmSync(path.join(dataDir, 'logo.' + e), { force: true });
   fs.writeFileSync(path.join(dataDir, 'logo.' + ext), req.body);
   broadcast('settings', {});
-  res.json({ ok: true, logo: logoVersion() });
+  res.json({ ok: true, logo: logoVersion(), custom: true });
 });
 app.delete('/api/logo', needPin, (req, res) => {
   for (const e of Object.values(LOGO_TYPES)) fs.rmSync(path.join(dataDir, 'logo.' + e), { force: true });
   broadcast('settings', {});
-  res.json({ ok: true, logo: null });
+  res.json({ ok: true, logo: logoVersion(), custom: false });
 });
 
 // ---------- Read-only data (used by every page, including the TV) ----------
@@ -125,6 +128,7 @@ app.get('/api/board', handle(() => ({
   doneToday: store.doneToday(),
   receivers: store.receiverStats(),
   logo: logoVersion(),
+  logoCustom: !!uploadedLogo(),
 })));
 
 // ---------- Driver check-in (iPad, no PIN) ----------
