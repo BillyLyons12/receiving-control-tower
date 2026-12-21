@@ -48,6 +48,10 @@ The TV never shows an error page. If it loses the server it keeps the last pictu
 
 How check-in works: the driver types a PO, and the iPad shows today's matching truck(s) to tap. With **auto-assign** on (Settings page), they get a door right away: dry loads to 31–32, big loads (15+ pallets, adjustable) to 20–22, smaller ones to 23–27, spread out so neighbors stay empty when possible. Otherwise they're told to wait in the yard. A PO that isn't on today's schedule still checks in, flagged "Not on schedule" on the scheduler, and always waits in the yard. The form clears itself after each driver and after 2 minutes of no use.
 
+## Logo
+
+Settings → **Logo** → Upload logo (PNG, JPG, SVG or WebP). It shows on the schedule, History, Settings, the TV and the iPad. It's saved in the `data` folder, so updates don't remove it.
+
 ## Doors
 
 Doors are listed in `config.json` (`doors.numbers`), with which ones are dry and which are the big-load doors. Change that list and restart to add or remove doors. Taking a door out of service for a while is done on the Settings page instead.

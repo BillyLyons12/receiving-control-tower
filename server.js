@@ -77,6 +77,39 @@ const handle = (fn) => (req, res) => {
 const page = (req) => req.get('X-Page') || 'api';
 const id = (req) => Number(req.params.id);
 
+// ---------- Company logo (uploaded on the Settings page, kept in data/) ----------
+const LOGO_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/svg+xml': 'svg', 'image/webp': 'webp' };
+const dataDir = path.dirname(path.resolve(__dirname, config.database === ':memory:' ? 'data/x' : config.database));
+function logoFile() {
+  for (const ext of Object.values(LOGO_TYPES)) {
+    const f = path.join(dataDir, 'logo.' + ext);
+    if (fs.existsSync(f)) return f;
+  }
+  return null;
+}
+const logoVersion = () => { const f = logoFile(); return f ? Math.round(fs.statSync(f).mtimeMs).toString(36) : null; };
+app.get('/logo', (req, res) => {
+  const f = logoFile();
+  if (!f) return res.status(404).end();
+  res.set('Cache-Control', 'no-cache');
+  res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'"); // an SVG can't run scripts
+  res.sendFile(f);
+});
+app.post('/api/logo', needPin, express.raw({ type: Object.keys(LOGO_TYPES), limit: '3mb' }), (req, res) => {
+  const ext = LOGO_TYPES[String(req.headers['content-type'] || '').split(';')[0]];
+  if (!ext || !Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Pick a PNG, JPG, SVG or WebP image under 3 MB.' });
+  fs.mkdirSync(dataDir, { recursive: true });
+  for (const e of Object.values(LOGO_TYPES)) fs.rmSync(path.join(dataDir, 'logo.' + e), { force: true });
+  fs.writeFileSync(path.join(dataDir, 'logo.' + ext), req.body);
+  broadcast('settings', {});
+  res.json({ ok: true, logo: logoVersion() });
+});
+app.delete('/api/logo', needPin, (req, res) => {
+  for (const e of Object.values(LOGO_TYPES)) fs.rmSync(path.join(dataDir, 'logo.' + e), { force: true });
+  broadcast('settings', {});
+  res.json({ ok: true, logo: null });
+});
+
 // ---------- Read-only data (used by every page, including the TV) ----------
 // Changes each time the server starts, so the TV reloads itself after an update.
 const VERSION = T.stamp();
@@ -88,8 +121,10 @@ app.get('/api/board', handle(() => ({
   settings: store.getSettings(),
   doors: store.doors(),
   onSite: store.onSite(),
-  recentOut: store.recentOut(4),
+  recentOut: store.recentOut(3),
   doneToday: store.doneToday(),
+  receivers: store.receiverStats(),
+  logo: logoVersion(),
 })));
 
 // ---------- Driver check-in (iPad, no PIN) ----------

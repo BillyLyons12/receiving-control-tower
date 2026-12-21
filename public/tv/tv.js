@@ -24,6 +24,7 @@
       if (board && b.version !== board.version) return location.reload();
       T.syncNow(b.now);
       board = b;
+      window.RApp.showLogo(b.logo);
       clock();
       draw();
     } catch { /* keep showing the last data; the badge shows the connection is down */ }
@@ -77,7 +78,7 @@
           <div class="bar"><i style="width:${Math.min(100, Math.round((m / s.overdue_min) * 100))}%"></i></div></div></div>`;
     }).join('');
 
-    const MAX_YARD = 6;
+    const MAX_YARD = 5;
     $('yard').innerHTML = yard.length ? yard.slice(0, MAX_YARD).map((l) => {
       const m = T.minutesSince(l.checkin_at), t = tone(m, s);
       const who = [shortPo(l.pos) !== '—' ? 'PO ' + shortPo(l.pos) : '', shortName(l.driver_name)].filter(Boolean).join(' · ');
@@ -90,6 +91,14 @@
       return `<div class="row"><span>${esc(title(l.vendor) || 'Truck')}${l.door ? ' · Door ' + l.door : ''}</span>
         <span>${T.formatClock(l.checkout_at)} ${T.fromStamp(l.checkout_at).getHours() >= 12 ? 'PM' : 'AM'}${m != null ? ' · ' + m + 'm' : ''}</span></div>`;
     }).join('') : '<div class="empty">None yet today</div>';
+
+    // Receivers: trucks and cases checked out today, per hour since their first truck.
+    const MAX_RCV = 5;
+    const rs = b.receivers || [];
+    const num = (v) => (v == null ? '<td class="dim">–</td>' : `<td>${v.toLocaleString('en-US')}</td>`);
+    $('rcv').innerHTML = rs.length ? rs.slice(0, MAX_RCV).map((r) => `<tr><td>${esc(r.receiver)}${r.active ? '<i class="live" title="At a door now"></i>' : ''}</td>
+      <td>${r.trucks}</td>${num(r.cases)}${num(r.tph)}${num(r.cph)}</tr>`).join('')
+      : '<tr><td colspan="5" class="dim">Shows once trucks are checked out with a receiver</td></tr>';
   }
 
   function clock() {

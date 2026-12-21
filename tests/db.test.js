@@ -67,6 +67,12 @@ test('driver check-in: match, unscheduled, already here, auto-assign', () => {
   const e = s.driverCheckIn({ pos: '', driver_name: 'Sam', driver_company: 'Nobody Inc', load_type: 'pickup' });
   assert.strictEqual(e.result, 'unscheduled');
   assert.strictEqual(e.load.pos, '');
+  // Walk-ins: no PO, never matched to a scheduled truck, always wait in the yard.
+  const w = s.driverCheckIn({ pos: '', driver_name: 'Kim', driver_company: 'Ryder', load_type: 'walkin' });
+  assert.strictEqual(w.result, 'unscheduled');
+  assert.strictEqual(w.load.load_type, 'delivery');
+  assert.strictEqual(w.load.status, 'yard');
+  assert.throws(() => s.driverCheckIn({ pos: '', driver_name: 'A', driver_company: 'B', load_type: 'delivery' }), /PO/);
   s.updateSettings({ auto_assign: false });
   s.createLoad({ sched_date: today, pos: '1111111', vendor: 'X', temp: 'REF' });
   assert.strictEqual(s.driverCheckIn({ pos: '1111111', driver_name: 'Z', driver_company: 'Y' }).load.status, 'yard');
@@ -96,4 +102,22 @@ test('history: dwell, on-time and search', () => {
   assert.strictEqual(h.summary.no_shows, 1);
   assert.strictEqual(s.history({ from: '2026-12-18', to: '2026-12-18', q: 'bri' }).rows.length, 1);
   assert.strictEqual(s.history({ from: '2026-12-18', to: '2026-12-18', q: '1270' }).rows.length, 1);
+});
+
+test('receiver stats: trucks, cases, TPH and CPH', () => {
+  const s = db.open(config);
+  const T = require('../public/shared/time');
+  const d = T.dateKey();
+  const mk = (rcv, cases, doorAt, outAt) => {
+    const l = s.createLoad({ sched_date: d, pos: String(Math.random()).slice(2, 9), vendor: 'V', temp: 'REF', cases });
+    s.updateLoad(l.id, { status: 'out', receiver: rcv, checkin_at: `${d}T${doorAt}:00`, door_at: `${d}T${doorAt}:00`, checkout_at: `${d}T${outAt}:00` });
+  };
+  mk('DC', 400, '06:00', '07:00');
+  mk('DC', 200, '07:00', '08:00');
+  mk('JR', 100, '06:00', '06:10');
+  const st = s.receiverStats();
+  const dc = st.find((r) => r.receiver === 'DC');
+  assert.deepStrictEqual([dc.trucks, dc.cases, dc.hours, dc.tph, dc.cph], [2, 600, 2, 1, 300]);
+  const jr = st.find((r) => r.receiver === 'JR');
+  assert.strictEqual(jr.tph, null);   // under 30 minutes: too early to rate
 });

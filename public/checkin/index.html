@@ -15,7 +15,7 @@
 <body data-page="checkin">
 <form id="form" autocomplete="off" novalidate>
   <div class="top">
-    <span class="org">Chef's Warehouse · Opa-locka receiving</span>
+    <span class="org"><img data-logo alt="Company logo" hidden><span><span class="co">Chef's Warehouse · </span>Opa-locka receiving</span></span>
     <div class="lang" role="group" aria-label="Language">
       <button type="button" data-lang="en" class="on">English</button>
       <button type="button" data-lang="es">Español</button>
@@ -26,9 +26,10 @@
   <div class="kind" role="group" aria-label="Drop off or pick up">
     <button type="button" data-kind="delivery" class="on" data-t="drop">Dropping off</button>
     <button type="button" data-kind="pickup" data-t="pick">Picking up</button>
+    <button type="button" data-kind="walkin" data-t="walkin">Walk-in, no PO</button>
   </div>
 
-  <div class="field big">
+  <div class="field big" id="po-field">
     <label for="po"><span data-t="po">PO number</span> <small id="po-opt" data-t="poPickup" hidden>Optional for pick-ups</small></label>
     <input id="po" name="pos" inputmode="numeric" autocomplete="off" autocorrect="off" spellcheck="false" data-ph="poHint">
     <div id="matches" class="matches" aria-live="polite"></div>

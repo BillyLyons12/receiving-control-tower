@@ -94,5 +94,20 @@
     dlg.showModal();
   }
 
-  window.RApp = { api, live, toast, esc, startClock, requirePin, onSignedOut: null };
+  // Company logo: every <img data-logo> shows /logo, or stays hidden if none was uploaded.
+  let logoShown;
+  function showLogo(version) {
+    if (version === logoShown) return;
+    logoShown = version;
+    document.querySelectorAll('img[data-logo]').forEach((img) => {
+      img.hidden = true;
+      if (version === null) return;
+      img.onload = () => { img.hidden = false; };
+      img.onerror = () => { img.hidden = true; };
+      img.src = '/logo?v=' + encodeURIComponent(version || Date.now());
+    });
+  }
+  showLogo('');
+
+  window.RApp = { api, live, toast, esc, startClock, requirePin, showLogo, onSignedOut: null };
 })();

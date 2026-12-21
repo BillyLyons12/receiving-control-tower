@@ -12,7 +12,7 @@
 <!-- Drawn at 1920x1080 and scaled to fit whatever screen the TV is. -->
 <div id="stage">
   <header class="head">
-    <div class="title"><h1>Receiving</h1><span id="door-label">Opa-locka</span></div>
+    <div class="brandrow"><img data-logo alt="Company logo" hidden><div class="title"><h1>Receiving</h1><span id="door-label">Opa-locka</span></div></div>
     <div class="stats">
       <div class="stat"><span>At doors</span><b id="s-door">–</b></div>
       <div class="stat"><span>In yard</span><b id="s-yard">–</b></div>
@@ -28,6 +28,9 @@
       <div id="yard" class="yard"></div>
       <h2>Last checked out</h2>
       <div id="done" class="done"></div>
+      <h2 class="rh">Receivers today</h2>
+      <table class="rcv"><thead><tr><th>Receiver</th><th>Trucks</th><th>Cases</th><th title="Trucks per hour">TPH</th><th title="Cases per hour">CPH</th></tr></thead>
+        <tbody id="rcv"></tbody></table>
     </aside>
   </div>
   <footer class="legend">

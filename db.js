@@ -154,6 +154,8 @@ function makeApi(db, config) {
       ORDER BY appt_time IS NULL, appt_time, id`),
     onSite: db.prepare(`SELECT * FROM loads WHERE status IN ('yard','door') ORDER BY checkin_at`),
     recentOut: db.prepare(`SELECT * FROM loads WHERE status = 'out' ORDER BY checkout_at DESC LIMIT ?`),
+    receiverLoads: db.prepare(`SELECT receiver, status, cases, checkin_at, door_at, checkout_at FROM loads
+      WHERE receiver IS NOT NULL AND receiver != '' AND ((status = 'out' AND checkout_at >= ?) OR status = 'door')`),
     doneSince: db.prepare(`SELECT COUNT(*) AS n FROM loads WHERE status = 'out' AND checkout_at >= ?`),
     dayCounts: db.prepare(`SELECT sched_date AS date, COUNT(*) AS trucks, COALESCE(SUM(pallets),0) AS pallets
       FROM loads WHERE sched_date BETWEEN ? AND ? AND status NOT IN ('cancelled','noshow') GROUP BY sched_date`),
@@ -201,6 +203,34 @@ function makeApi(db, config) {
     if (busy) throw new Error(`Door ${door} is taken by ${busy.vendor || 'another truck'}.`);
   }
 
+  // Today's numbers for each receiver, for the TV.
+  //   trucks = trucks they checked out today, cases = cases on those trucks,
+  //   hours  = from their first truck at a door today to their last check-out
+  //            (or to now while they still have a truck at a door).
+  //   TPH = trucks / hours, CPH = cases / hours. Left blank until they've worked 30 minutes.
+  function receiverStats() {
+    const now = T.stamp();
+    const by = new Map();
+    for (const l of q.receiverLoads.all(T.dateKey() + 'T00:00:00')) {
+      const r = by.get(l.receiver) || { receiver: l.receiver, trucks: 0, cases: 0, first: null, last: null, active: false };
+      const start = l.door_at || l.checkin_at;
+      if (start && (!r.first || start < r.first)) r.first = start;
+      if (l.status === 'out') {
+        r.trucks++;
+        r.cases += l.cases || 0;
+        if (!r.last || l.checkout_at > r.last) r.last = l.checkout_at;
+      } else r.active = true;
+      by.set(l.receiver, r);
+    }
+    return [...by.values()].map((r) => {
+      const end = r.active ? now : r.last;
+      const hours = r.first && end ? (T.fromStamp(end) - T.fromStamp(r.first)) / 3.6e6 : 0;
+      const ok = hours >= 0.5;
+      return { receiver: r.receiver, trucks: r.trucks, cases: r.cases, hours: Math.round(hours * 10) / 10, active: r.active,
+        tph: ok ? Math.round((r.trucks / hours) * 10) / 10 : null, cph: ok ? Math.round(r.cases / hours) : null };
+    }).sort((a, b) => b.trucks - a.trucks || b.cases - a.cases || a.receiver.localeCompare(b.receiver));
+  }
+
   const api = {
     db, clean, STATUSES,
 
@@ -209,6 +239,7 @@ function makeApi(db, config) {
     onSite: () => q.onSite.all(),
     recentOut: (n = 4) => q.recentOut.all(n),
     doneToday: () => q.doneSince.get(T.dateKey() + 'T00:00:00').n,
+    receiverStats,
     doors: () => q.doors.all(),
     recipients: () => q.recipients.all(),
     getSettings,
@@ -344,8 +375,9 @@ function makeApi(db, config) {
       const name = String(f.driver_name || '').trim(), company = String(f.driver_company || '').trim();
       const posTyped = String(f.pos || '').split(/[^\d]+/).filter(Boolean);
       const pickup = f.load_type === 'pickup';
-      // Pick-up drivers usually have no PO (Billy, Dec 18). Deliveries still need one.
-      if (!posTyped.length && !pickup) throw Object.assign(new Error('PO number is required.'), { code: 'po' });
+      const walkin = f.load_type === 'walkin';
+      // Pick-ups and walk-ins usually have no PO (Billy, Dec 18 and 21). Deliveries still need one.
+      if (!posTyped.length && !pickup && !walkin) throw Object.assign(new Error('PO number is required.'), { code: 'po' });
       if (!name) throw Object.assign(new Error('Your name is required.'), { code: 'name' });
       if (!company) throw Object.assign(new Error('Company is required.'), { code: 'company' });
       const today = T.dateKey();
@@ -355,7 +387,7 @@ function makeApi(db, config) {
         const todays = q.loadsForDate.all(today).filter((l) => !['cancelled', 'noshow', 'out'].includes(l.status));
         let load = f.load_id ? todays.find((l) => l.id === Number(f.load_id)) : null;
         if (!load && posTyped.length) load = todays.find((l) => l.pos.split('/').some((p) => posTyped.includes(p)));
-        if (!load && !posTyped.length) {
+        if (!load && !posTyped.length && pickup) {
           // No PO: match today's waiting pick-ups by company name, but only if exactly one fits.
           const co = company.toUpperCase().replace(/[^A-Z0-9]/g, '');
           const fits = todays.filter((l) => l.load_type === 'pickup' && !['yard', 'door'].includes(l.status) && co.length >= 3 &&

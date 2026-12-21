@@ -3,7 +3,9 @@ html, body { height: 100%; }
 body { background: #fff; -webkit-text-size-adjust: 100%; touch-action: manipulation; }
 #form { max-width: 1000px; margin: 0 auto; padding: 32px 44px 40px; display: flex; flex-direction: column; gap: 20px; min-height: 100%; }
 .top { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-.org { font-size: 18px; font-weight: 600; color: var(--muted); }
+.org { font-size: 18px; font-weight: 600; color: var(--muted); display: flex; align-items: center; gap: 16px; }
+.org img[data-logo] { height: 64px; max-width: 260px; padding: 0; border-radius: 0; }
+.field.big[hidden] { display: none; }
 .lang { display: flex; background: #EEF1F5; border-radius: 999px; padding: 4px; }
 .lang button { border: 0; border-radius: 999px; min-height: 52px; padding: 0 24px; font-size: 18px; font-weight: 600; background: transparent; }
 .lang button.on { background: var(--ink); color: #fff; }
@@ -49,3 +51,4 @@ h1 { margin: 0; font-size: 46px; font-weight: 800; letter-spacing: -0.5px; }
 .done-hint { color: var(--muted); font-size: 18px; margin: 0; }
 
 @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } #form { padding: 20px; } h1 { font-size: 34px; } }
+.org img[data-logo]:not([hidden]) + span .co { display: none; }

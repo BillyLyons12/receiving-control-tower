@@ -30,7 +30,7 @@
 </head>
 <body data-page="settings">
 <header class="topbar">
-  <span class="brand">Receiving</span>
+  <span class="brand"><img data-logo alt="Company logo" hidden>Receiving</span>
   <nav style="display:flex;gap:28px">
     <a href="/">Schedule</a>
     <a href="/tv" target="_blank">Dashboard</a>
@@ -83,6 +83,18 @@
     <h2>Auto-assign</h2>
     <p class="sub">When a driver checks in on the iPad, give them an open door right away: dry to 31–32, big loads to 20–22, smaller to 23–27, spread out where possible. If nothing fits they wait in the yard and you assign by hand.</p>
     <label class="toggle"><input type="checkbox" id="auto_assign"> Auto-assign doors at check-in</label>
+  </section>
+
+  <section>
+    <h2>Logo</h2>
+    <p class="sub">Shows on the schedule, the TV, the iPad and these pages. A PNG with a see-through background looks best; on the dark bars it sits on a white tag.</p>
+    <div class="row" style="align-items:center;gap:16px">
+      <img id="logo-preview" alt="" style="height:64px;max-width:260px;object-fit:contain;border:1px solid var(--border);border-radius:8px;padding:6px;background:#fff" hidden>
+      <span id="logo-none" class="sub" style="margin:0">No logo yet.</span>
+      <label class="btn" for="logo-file">Upload logo</label>
+      <input id="logo-file" type="file" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden>
+      <button class="btn danger" id="logo-remove" type="button" hidden>Remove</button>
+    </div>
   </section>
 
   <section>
@@ -161,6 +173,26 @@
         <span style="color:var(--muted);font-size:14px">Saved in: ${b.folders.map(esc).join('<br>')}</span>`;
     } catch { /* shown elsewhere */ }
   }
+  function drawLogo(v) {
+    const has = v !== null && v !== undefined;
+    $('#logo-preview').hidden = !has; $('#logo-remove').hidden = !has; $('#logo-none').hidden = has;
+    if (has) $('#logo-preview').src = '/logo?v=' + encodeURIComponent(v);
+    window.RApp.showLogo(has ? v : null);
+  }
+  async function loadLogo() { try { drawLogo((await api('GET', '/api/board')).logo); } catch { /* shown elsewhere */ } }
+  $('#logo-file').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    try {
+      const res = await fetch('/api/logo', { method: 'POST', headers: { 'Content-Type': f.type }, body: f });
+      const r = await res.json();
+      if (!res.ok) throw new Error(r.error || 'Upload failed.');
+      drawLogo(r.logo); toast('Logo saved. The TV and iPad pick it up by themselves.');
+    } catch (err) { toast(err.message, 'error'); }
+  });
+  $('#logo-remove').addEventListener('click', async () => {
+    try { await api('DELETE', '/api/logo'); drawLogo(null); toast('Logo removed.'); } catch (err) { toast(err.message, 'error'); }
+  });
   async function loadAddresses() {
     try {
       const a = await api('GET', '/api/addresses');
@@ -175,7 +207,7 @@
 
   startClock($('#clock'));
   window.RApp.onSignedOut = () => location.reload();
-  requirePin(() => { load(); loadBackup(); loadAddresses(); live(() => load().catch(() => {})); });
+  requirePin(() => { load(); loadBackup(); loadAddresses(); loadLogo(); live(() => load().catch(() => {})); });
 })();
 </script>
 </body>

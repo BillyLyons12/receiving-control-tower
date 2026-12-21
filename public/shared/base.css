@@ -37,7 +37,11 @@ button:disabled { cursor: default; opacity: .5; }
 
 /* Top bar */
 .topbar { height: 60px; background: var(--ink); color: #fff; display: flex; align-items: center; gap: 28px; padding: 0 28px; }
-.topbar .brand { font-size: 18px; font-weight: 800; }
+.topbar .brand { font-size: 18px; font-weight: 800; display: flex; align-items: center; gap: 12px; }
+/* The logo sits on a white chip so any logo colors read on the dark bar. */
+img[data-logo] { display: block; background: #fff; border-radius: 6px; padding: 4px 8px; object-fit: contain; }
+img[data-logo][hidden] { display: none; }
+.topbar img[data-logo] { height: 38px; max-width: 180px; box-sizing: border-box; }
 .topbar a { color: #93A3B8; font-weight: 600; text-decoration: none; padding: 8px 0; border-bottom: 2px solid transparent; }
 .topbar a.active { color: #fff; border-bottom-color: #6F9DFF; }
 .topbar a:hover { color: #fff; }
