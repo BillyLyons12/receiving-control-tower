@@ -242,6 +242,17 @@ app.get('/api/export/schedule', needPin, async (req, res) => {
     if (!days.length || days.length > 31) return res.status(400).json({ error: 'Pick at least one day.' });
     const buf = await exporter.buildSchedule(days.map((date) => ({ date, day: store.getDay(date), loads: store.loadsForDate(date) })));
     const name = exporter.fileName(days);
+    // ?as=email: a ready-to-send Outlook email with the Excel file attached.
+    if (req.query.as === 'email') {
+      const eml = require('./email').buildEml({
+        to: String(req.query.to || '').split(','), subject: req.query.subject, body: req.query.body,
+        attachment: { name, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', data: Buffer.from(buf) },
+      });
+      const emlName = name.replace(/\.xlsx$/, '.eml');
+      res.set({ 'Content-Type': 'message/rfc822',
+        'Content-Disposition': `attachment; filename="${emlName}"; filename*=UTF-8''${encodeURIComponent(emlName)}` });
+      return res.send(eml);
+    }
     res.set({
       'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       'Content-Disposition': `attachment; filename="${name}"; filename*=UTF-8''${encodeURIComponent(name)}`,

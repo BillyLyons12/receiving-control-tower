@@ -24,3 +24,16 @@ test('Excel export keeps exact times, her columns and day rows', async () => {
   assert.strictEqual(ws.getRow(5).getCell(5).value, 'FULL');            // yellow full row
   assert.strictEqual(fileName(['2026-12-18']), 'Schedule Opa-locka Fri 12-18.xlsx');
 });
+
+test('ready-to-send email has the Excel file attached', () => {
+  const { buildEml } = require('../email');
+  const data = Buffer.from('PK fake xlsx bytes');
+  const eml = buildEml({ to: ['a@x.com', 'bad\r\nBcc: evil@x.com', 'b@y.org'], subject: 'Schedule – Tue 12/22\r\nX: y', body: 'Hi\nThanks',
+    attachment: { name: 'Schedule Opa-locka Tue 12-22.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', data } }).toString();
+  assert.match(eml, /^X-Unsent: 1\r\n/);
+  assert.match(eml, /\r\nTo: a@x\.com, b@y\.org\r\n/);
+  assert.ok(!/Bcc:|\r\nX: y/.test(eml));                 // no header injection
+  assert.match(eml, /Subject: =\?UTF-8\?B\?/);
+  assert.ok(eml.includes(data.toString('base64')));
+  assert.match(eml, /filename="Schedule Opa-locka Tue 12-22\.xlsx"/);
+});

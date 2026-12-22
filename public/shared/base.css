@@ -1,4 +1,5 @@
 /* Shared look for every page. Colors come from the approved mockups (spec §9). */
+[hidden] { display: none !important; }
 @font-face {
   font-family: 'Inter';
   src: url('/shared/fonts/inter-latin-wght-normal.woff2') format('woff2');

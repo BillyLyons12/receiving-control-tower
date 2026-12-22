@@ -25,12 +25,11 @@ To stop it, close the black window. To start again, double-click start.bat.
 
 ## Emailing the schedule
 
-On the schedule, click **Email schedule**. Pick the days (the day you're looking at, today, or the rest of the week / next week), tick who gets it, and click **Open email**. Two things happen:
+On the schedule, click **Email schedule**. Pick the days (the day you're looking at, today, or the rest of the week / next week), tick who gets it, and click **Create email**. An email file (`Schedule Opa-locka Fri 12-18.eml`) saves to Downloads. Open it (click it in the browser's downloads list) and Outlook shows a new message with the people, subject, a short note and the Excel schedule already attached. Check it and click Send. The Excel file is laid out like the old sheet (same columns, green day rows, yellow "fully booked" rows, pick-ups shaded blue).
 
-1. `Schedule Opa-locka Fri 12-18.xlsx` saves to Downloads, laid out like the old sheet (same columns, green day rows, yellow "fully booked" rows, pick-ups shaded blue).
-2. A new Outlook email opens from your own account with the people, subject and a short note filled in. Drag the file in from Downloads and click Send.
+If Outlook won't open the email file (some versions of the "new" Outlook), use **Attach it myself instead**: it saves the Excel file to Downloads and opens a blank email to drag it into.
 
-"+ Add someone" saves new people for next time; the list is also on the Settings page. For the email to open in Outlook, Outlook needs to be the default email app on that computer (Windows Settings → Apps → Default apps → Outlook).
+"+ Add someone" saves new people for next time; the list is also on the Settings page. Outlook needs to be the default email app on that computer (Windows Settings → Apps → Default apps → Outlook), and `.eml` files should open with Outlook.
 
 ## The TV
 

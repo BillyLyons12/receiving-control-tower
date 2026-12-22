@@ -546,7 +546,7 @@
     $('#email-filename').textContent = `Schedule Opa-locka ${d.length === 1 ? fileDay(d[0]) : fileDay(d[0]) + ' to ' + fileDay(d[d.length - 1])}.xlsx`;
     emailCounts();
     const n = email.people.filter((p) => p.on).length;
-    $('#email-go').textContent = n ? `Open email to ${n} ${n === 1 ? 'person' : 'people'}` : 'Open email';
+    $('#email-go').textContent = n ? `Create email to ${n} ${n === 1 ? 'person' : 'people'}` : 'Create email';
   }
   $('#email').addEventListener('click', async () => {
     try {
@@ -583,25 +583,39 @@
     const d = email.days;
     email.counts = await api('GET', `/api/strip?from=${d[0]}&to=${d[d.length - 1]}`).then((r) => r.counts).catch(() => ({}));
   }
-  // Everything here runs right away on the click: browsers only let a page
-  // open Outlook (mailto:) as a direct result of a click.
-  $('#email-form').addEventListener('submit', (e) => {
-    e.preventDefault();
+  function emailText() {
     const days = email.days;
-    const to = email.people.filter((p) => p.on).map((p) => p.email);
-    // 1. Download the Excel file (the server sends it as an attachment).
-    const a = document.createElement('a');
-    a.href = '/api/export/schedule?days=' + days.join(',');
-    a.download = $('#email-filename').textContent;
-    document.body.appendChild(a); a.click(); a.remove();
-    // 2. Open the email.
     let trucks = 0, pallets = 0;
     for (const k of days) { const c = (email.counts || {})[k]; if (c) { trucks += c.trucks; pallets += c.pallets; } }
     const when = days.length === 1 ? dayLabel(days[0]) : `${dayLabel(days[0])} to ${dayLabel(days[days.length - 1])}`;
-    const subject = `Opa-locka receiving schedule – ${when}`;
-    const body = `Hi all,\n\nAttached is the Opa-locka receiving schedule for ${when}` +
-      (trucks ? ` (${trucks} truck${trucks === 1 ? '' : 's'}, ${pallets} pallets)` : '') + `.\n\nThanks`;
-    const mailto = `mailto:${to.map(encodeURIComponent).join(',')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    return {
+      days, to: email.people.filter((p) => p.on).map((p) => p.email),
+      subject: `Opa-locka receiving schedule – ${when}`,
+      body: `Hi all,\n\nAttached is the Opa-locka receiving schedule for ${when}` +
+        (trucks ? ` (${trucks} truck${trucks === 1 ? '' : 's'}, ${pallets} pallets)` : '') + `.\n\nThanks`,
+    };
+  }
+  function download(href, name) {
+    const a = document.createElement('a');
+    a.href = href; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+  // Main button: downloads an email with the Excel file already attached. Opening it
+  // shows a new Outlook message, ready to Send.
+  $('#email-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const m = emailText();
+    const q = new URLSearchParams({ days: m.days.join(','), as: 'email', to: m.to.join(','), subject: m.subject, body: m.body });
+    download('/api/export/schedule?' + q, $('#email-filename').textContent.replace(/\.xlsx$/, '.eml'));
+    $('#email-dialog').close();
+    toast('Email saved to Downloads. Open it: Outlook shows it with the schedule attached. Press Send.');
+  });
+  // Old way, in case Outlook won't open the email file: download the Excel file and
+  // open a blank email to drag it into. Runs right on the click so the browser allows mailto.
+  $('#email-old').addEventListener('click', () => {
+    const m = emailText();
+    download('/api/export/schedule?days=' + m.days.join(','), $('#email-filename').textContent);
+    const mailto = `mailto:${m.to.map(encodeURIComponent).join(',')}?subject=${encodeURIComponent(m.subject)}&body=${encodeURIComponent(m.body)}`;
     window.__lastMailto = mailto;   // handy for checking
     setTimeout(() => { location.href = mailto; }, 400);
     $('#email-dialog').close();
