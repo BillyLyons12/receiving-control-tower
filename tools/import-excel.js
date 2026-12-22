@@ -33,10 +33,13 @@ function cellValue(c) {
 const asDate = (d) => `${d.getUTCFullYear()}-${T.pad(d.getUTCMonth() + 1)}-${T.pad(d.getUTCDate())}`;
 const asTime = (d) => `${T.pad(d.getUTCHours())}:${T.pad(d.getUTCMinutes())}`;
 
+// file: a path, or the file's bytes (when uploaded through the schedule page).
 async function readSheet(file) {
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.readFile(file);
+  if (Buffer.isBuffer(file)) await wb.xlsx.load(file);
+  else await wb.xlsx.readFile(file);
   const ws = wb.worksheets[0];
+  if (!ws) throw new Error('That file has no sheets in it.');
   let cols = null;
   const loads = [], fullDays = [], problems = [];
   let lastDate = null;
@@ -117,33 +120,46 @@ async function readSheet(file) {
   return { loads, fullDays, problems };
 }
 
+// Adds the sheet's trucks to the schedule. Rows already there (same day, POs and vendor)
+// are skipped, so the same sheet can be loaded again after she adds to it.
+// dry: only report what would happen.
+function importSheet(store, { loads, fullDays, problems }, { dry = false, page = 'import' } = {}) {
+  const exists = store.db.prepare('SELECT 1 FROM loads WHERE sched_date = ? AND pos = ? AND vendor = ?');
+  const seen = new Set();
+  let added = 0, skipped = 0;
+  const byDay = {};
+  const run = () => {
+    for (const l of loads) {
+      const clean = store.clean(l);
+      const key = [clean.sched_date, clean.pos, clean.vendor].join('|');
+      if (seen.has(key) || exists.get(clean.sched_date, clean.pos, clean.vendor)) { skipped++; continue; }
+      seen.add(key);
+      byDay[clean.sched_date] = (byDay[clean.sched_date] || 0) + 1;
+      if (!dry) store.createLoad(l, page);
+      added++;
+    }
+    const newFull = fullDays.filter((f) => !store.getDay(f.date).is_full);
+    if (!dry) for (const f of newFull) store.setDay(f.date, { is_full: true, note: f.note }, page);
+    return newFull;
+  };
+  const newFull = dry ? run() : store.db.transaction(run)();   // all or nothing
+  return { dry, added, skipped, days: Object.entries(byDay).sort().map(([date, n]) => ({ date, n })), fullDays: newFull, problems };
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const dry = args.includes('--dry-run');
   const file = args.find((a) => !a.startsWith('--'));
   if (!file) { console.log('Usage: npm run import -- "path\\to\\schedule.xlsx" [--dry-run]'); process.exit(1); }
 
-  const { loads, fullDays, problems } = await readSheet(path.resolve(file));
   const store = require('../db').open(config);
-  const exists = store.db.prepare('SELECT 1 FROM loads WHERE sched_date = ? AND pos = ? AND vendor = ?');
-
-  let added = 0, skipped = 0;
-  const byDay = {};
-  for (const l of loads) {
-    const clean = store.clean(l);
-    if (exists.get(clean.sched_date, clean.pos, clean.vendor)) { skipped++; continue; }
-    byDay[clean.sched_date] = (byDay[clean.sched_date] || 0) + 1;
-    if (!dry) store.createLoad(l, 'import');
-    added++;
-  }
-  if (!dry) for (const f of fullDays) store.setDay(f.date, { is_full: true, note: f.note }, 'import');
-
+  const r = importSheet(store, await readSheet(path.resolve(file)), { dry });
   console.log(dry ? '\nDRY RUN, nothing saved.\n' : '\nImport finished.\n');
-  for (const [d, n] of Object.entries(byDay).sort()) console.log(`  ${d}  ${n} truck${n === 1 ? '' : 's'}`);
-  console.log(`\n  ${added} added, ${skipped} already there.`);
-  for (const f of fullDays) console.log(`  ${f.date} marked full: "${f.note}"`);
-  if (problems.length) { console.log('\nThings to check:'); problems.forEach((p) => console.log('  ' + p)); }
+  for (const d of r.days) console.log(`  ${d.date}  ${d.n} truck${d.n === 1 ? '' : 's'}`);
+  console.log(`\n  ${r.added} added, ${r.skipped} already there.`);
+  for (const f of r.fullDays) console.log(`  ${f.date} marked full: "${f.note}"`);
+  if (r.problems.length) { console.log('\nThings to check:'); r.problems.forEach((p) => console.log('  ' + p)); }
 }
 
 if (require.main === module) main().catch((e) => { console.error('Import failed: ' + e.message); process.exit(1); });
-module.exports = { readSheet };
+module.exports = { readSheet, importSheet };

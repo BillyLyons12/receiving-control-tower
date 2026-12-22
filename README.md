@@ -16,7 +16,7 @@ The starting PIN is **1234**. Change it on the Settings page.
 1. Install **Node.js LTS** from <https://nodejs.org> (the big green "LTS" button, all default options).
 2. Unzip this folder somewhere, like `C:\ReceivingControlTower`.
 3. Double-click **setup.bat** once. It downloads what the app needs (takes a minute, needs internet).
-4. Optional: drag `SCHEDULE FOR OPA LOCKA.xlsx` onto **import.bat** to load the current schedule. It's safe to do twice; rows already loaded are skipped. It lists anything that looks off, like a day name that doesn't match its date.
+4. Optional: load the current Excel schedule. On the schedule page click **Load Excel** (or just drag the file onto the page), check the preview, then click Add. Or drag `SCHEDULE FOR OPA LOCKA.xlsx` onto **import.bat** to load the current schedule. It's safe to do twice; rows already loaded are skipped. It lists anything that looks off, like a day name that doesn't match its date.
 5. Double-click **start.bat**. A black window opens (leave it open) and the browser opens the schedule.
 
 To stop it, close the black window. To start again, double-click start.bat.

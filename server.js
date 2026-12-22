@@ -77,6 +77,24 @@ const handle = (fn) => (req, res) => {
 const page = (req) => req.get('X-Page') || 'api';
 const id = (req) => Number(req.params.id);
 
+// ---------- Load an Excel schedule (drop box on the schedule page) ----------
+// ?dry=1 only reports what would be added; without it the trucks are saved.
+const importer = require('./tools/import-excel');
+const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+app.post('/api/import', needPin, express.raw({ type: [XLSX_TYPE, 'application/octet-stream'], limit: '15mb' }), async (req, res) => {
+  try {
+    if (!Buffer.isBuffer(req.body) || req.body.length < 4 || req.body.toString('latin1', 0, 2) !== 'PK') {
+      return res.status(400).json({ error: 'That isn\'t an Excel .xlsx file. If it\'s an old .xls, open it in Excel and Save As .xlsx.' });
+    }
+    const sheet = await importer.readSheet(req.body);
+    const r = importer.importSheet(store, sheet, { dry: req.query.dry === '1' });
+    if (!r.dry && (r.added || r.fullDays.length)) broadcast('loads', {});
+    res.json(r);
+  } catch (e) {
+    res.status(400).json({ error: 'Could not read that file: ' + e.message });
+  }
+});
+
 // ---------- Company logo (uploaded on the Settings page, kept in data/) ----------
 const LOGO_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/svg+xml': 'svg', 'image/webp': 'webp' };
 const dataDir = path.dirname(path.resolve(__dirname, config.database === ':memory:' ? 'data/x' : config.database));

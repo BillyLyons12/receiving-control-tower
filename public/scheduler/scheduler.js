@@ -441,6 +441,80 @@
   }
   $('#undo').addEventListener('click', undo);
   $('#print').addEventListener('click', () => window.print());
+
+  // ---------- Load an Excel schedule ----------
+  // The file is checked first (nothing saved) so she sees what will be added, then saved on "Add".
+  let importFile = null;
+  const shortDay = (k) => T.fromStamp(k).toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric' });
+  function openImport(file) {
+    importFile = null;
+    $('#import-preview').hidden = true;
+    $('#import-go').disabled = true; $('#import-go').textContent = 'Add trucks';
+    $('#drop-title').textContent = 'Drop the Excel file here';
+    $('#drop-sub').textContent = 'or click to choose it. Same columns as SCHEDULE FOR OPA LOCKA.xlsx.';
+    if (!$('#import-dialog').open) $('#import-dialog').showModal();
+    if (file) checkImport(file);
+  }
+  async function sendImport(file, dry) {
+    const res = await fetch('/api/import' + (dry ? '?dry=1' : ''), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file });
+    const r = await res.json();
+    if (!res.ok) throw new Error(r.error || 'Could not read that file.');
+    return r;
+  }
+  async function checkImport(file) {
+    $('#drop-title').textContent = file.name;
+    $('#drop-sub').textContent = 'Reading…';
+    const box = $('#import-preview');
+    try {
+      const r = await sendImport(file, true);
+      importFile = file;
+      $('#drop-sub').textContent = 'Click or drop to pick a different file.';
+      box.innerHTML = `
+        <div class="big">${r.added ? `${r.added} new truck${r.added === 1 ? '' : 's'} to add` : 'Nothing new to add'}</div>
+        ${r.days.length ? `<div class="days">${r.days.map((d) => `<span>${esc(shortDay(d.date))} · ${d.n}</span>`).join('')}</div>` : ''}
+        ${r.skipped ? `<div class="muted">${r.skipped} already on the schedule, so they'll be left alone (changes to those rows in Excel aren't copied over).</div>` : ''}
+        ${r.fullDays.length ? `<div class="muted">Will mark full: ${r.fullDays.map((f) => esc(shortDay(f.date))).join(', ')}</div>` : ''}
+        ${r.problems.length ? `<div class="warn">Check these after loading:</div><ul>${r.problems.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}`;
+      box.hidden = false;
+      const n = r.added + r.fullDays.length;
+      $('#import-go').disabled = !n;
+      $('#import-go').textContent = r.added ? `Add ${r.added} truck${r.added === 1 ? '' : 's'}` : 'Add trucks';
+      if (!r.added && r.fullDays.length) $('#import-go').textContent = 'Mark days full';
+    } catch (e) {
+      importFile = null;
+      $('#drop-sub').textContent = e.message;
+      box.hidden = true; $('#import-go').disabled = true;
+    }
+  }
+  $('#import').addEventListener('click', () => openImport());
+  $('#import-file').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) checkImport(f); });
+  const drop = $('#drop');
+  drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); drop.classList.remove('over'); document.body.classList.remove('dragging');
+    const f = e.dataTransfer.files[0]; if (f) checkImport(f); });
+  // Dropping the file anywhere on the schedule page opens the window too.
+  let dragDepth = 0;
+  const hasFile = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  addEventListener('dragenter', (e) => { if (!hasFile(e) || $('#import-dialog').open) return; dragDepth++; document.body.classList.add('dragging'); });
+  addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
+  addEventListener('dragover', (e) => { if (hasFile(e)) e.preventDefault(); });
+  addEventListener('drop', (e) => {
+    if (!hasFile(e)) return;
+    e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging');
+    const f = e.dataTransfer.files[0]; if (f) openImport(f);
+  });
+  $('#import-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!importFile) return;
+    const go = $('#import-go'); go.disabled = true; go.textContent = 'Adding…';
+    try {
+      const r = await sendImport(importFile, false);
+      $('#import-dialog').close();
+      toast(`${r.added} truck${r.added === 1 ? '' : 's'} added${r.fullDays.length ? `, ${r.fullDays.length} day${r.fullDays.length === 1 ? '' : 's'} marked full` : ''}.`);
+      load();
+    } catch (err) { toast(err.message, 'error'); go.disabled = false; go.textContent = 'Try again'; }
+  });
   // ---------- Email schedule ----------
   // Saves the .xlsx to Downloads, then opens a pre-filled email in Outlook.
   const email = { days: [], people: [], pick: 'viewed' };

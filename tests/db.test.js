@@ -121,3 +121,28 @@ test('receiver stats: trucks, cases, TPH and CPH', () => {
   const jr = st.find((r) => r.receiver === 'JR');
   assert.strictEqual(jr.tph, null);   // under 30 minutes: too early to rate
 });
+
+test('Excel import: preview, add, skip repeats, mark full', async () => {
+  const ExcelJS = require('exceljs');
+  const importer = require('../tools/import-excel');
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Sheet1');
+  ws.addRow(['DAY', 'DATE', 'TIME', "PO'S", 'VENDORS', 'CARRIER', 'PALLETS', 'TEMP', 'CASES', 'TIME IN', 'TIME OUT']);
+  ws.addRow(['TUESDAY', new Date(Date.UTC(2027, 0, 5)), '7;00 AM', 1300001, 'BRIDOR', 'XPO', 20, 'REDF', 900]);
+  ws.addRow(['TUESDAY', new Date(Date.UTC(2027, 0, 5)), '', 1300002, 'SYSCO', '', 2, 'DRY', null, 'PICK UP']);
+  ws.addRow(['', '', '', '', 'NO MORE TRUCK FOR TUESDAY 1/5/2027 FULLY BOOKED']);
+  const buf = Buffer.from(await wb.xlsx.writeBuffer());
+  const s = db.open(config);
+  const sheet = await importer.readSheet(buf);
+  const dry = importer.importSheet(s, sheet, { dry: true });
+  assert.deepStrictEqual([dry.added, dry.skipped, dry.fullDays.length], [2, 0, 1]);
+  assert.strictEqual(s.loadsForDate('2027-01-05').length, 0);      // dry run saves nothing
+  const r = importer.importSheet(s, sheet);
+  assert.strictEqual(r.added, 2);
+  const rows = s.loadsForDate('2027-01-05');
+  assert.strictEqual(rows.find((l) => l.vendor === 'BRIDOR').temp, 'REF');
+  assert.strictEqual(rows.find((l) => l.vendor === 'SYSCO').load_type, 'pickup');
+  assert.strictEqual(s.getDay('2027-01-05').is_full, 1);
+  const again = importer.importSheet(s, await importer.readSheet(buf));
+  assert.deepStrictEqual([again.added, again.skipped, again.fullDays.length], [0, 2, 0]);
+});

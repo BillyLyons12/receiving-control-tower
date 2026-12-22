@@ -33,6 +33,7 @@
     <div class="dayhead-actions">
       <button class="btn" id="undo" title="Undo the last change">Undo</button>
       <button class="btn" id="mark-full">Mark day full</button>
+      <button class="btn" id="import">Load Excel</button>
       <button class="btn" id="print">Print</button>
       <button class="btn primary" id="email">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3 7l9 6 9-6"></path></svg>
@@ -132,6 +133,21 @@
     </div>
     <p id="email-msg" class="add-msg" style="margin:0"></p>
     <div class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit" id="email-go">Open email</button></div>
+  </form>
+</dialog>
+
+<!-- Load an Excel schedule -->
+<dialog id="import-dialog" class="import-dialog">
+  <form id="import-form">
+    <h2>Load an Excel schedule</h2>
+    <label class="drop" id="drop">
+      <input type="file" id="import-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+      <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#1F7A45" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><path d="M14 3v6h6"></path><path d="M12 18v-6M9 15l3-3 3 3"></path></svg>
+      <b id="drop-title">Drop the Excel file here</b>
+      <span id="drop-sub">or click to choose it. Same columns as SCHEDULE FOR OPA LOCKA.xlsx.</span>
+    </label>
+    <div id="import-preview" class="import-preview" hidden></div>
+    <div class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit" id="import-go" disabled>Add trucks</button></div>
   </form>
 </dialog>
 

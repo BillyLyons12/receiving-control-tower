@@ -122,6 +122,22 @@ tr.addrow input[data-add].bad { border-color: var(--over); }
 .email-file div { display: flex; flex-direction: column; }
 .email-file span { font-size: 13px; color: var(--muted); }
 
+/* Load Excel window */
+.import-dialog { max-width: 600px; }
+.drop { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 28px 20px; border: 2px dashed var(--border); border-radius: 14px; cursor: pointer; background: var(--bg); }
+.drop:hover, .drop.over { border-color: var(--primary); background: var(--onsite-bg); }
+.drop b { font-size: 17px; }
+.drop span { color: var(--muted); font-size: 14px; }
+.import-preview { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; }
+.import-preview .big { font-size: 17px; font-weight: 700; }
+.import-preview .muted { color: var(--muted); font-size: 14px; }
+.import-preview ul { margin: 0; padding-left: 20px; max-height: 160px; overflow-y: auto; font-size: 14px; }
+.import-preview .days { display: flex; flex-wrap: wrap; gap: 6px; }
+.import-preview .days span { background: var(--bg); border-radius: 8px; padding: 4px 10px; font-size: 14px; font-weight: 600; }
+.import-preview .warn { color: var(--warn-ink); font-weight: 700; font-size: 14px; }
+body.dragging::after { content: 'Drop the Excel schedule to load it'; position: fixed; inset: 12px; border: 3px dashed var(--primary); border-radius: 18px;
+  background: rgba(240,245,255,.85); display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 700; color: var(--primary); z-index: 50; pointer-events: none; }
+
 /* Row menu */
 .row-menu { position: fixed; z-index: 50; background: #fff; border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 12px 32px rgba(14,22,33,.18); padding: 6px; min-width: 220px; display: flex; flex-direction: column; }
 .row-menu[hidden] { display: none; }
