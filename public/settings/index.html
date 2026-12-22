@@ -26,6 +26,15 @@
   th { color: var(--muted); font-size: 12px; }
   .toggle { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; }
   .toggle input { width: 22px; height: 22px; }
+.share { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 12px; }
+.share h3 { margin: 0; font-size: 16px; }
+.share-people { display: flex; flex-wrap: wrap; gap: 8px; }
+.share-people button { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: #fff; font-weight: 600; font-size: 14px; }
+.share-people button.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+.share-what { display: flex; gap: 20px; flex-wrap: wrap; }
+.share-what label { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.share-what input { width: 18px; height: 18px; accent-color: var(--primary); }
+.field select { min-height: 44px; border: 1px solid var(--border); border-radius: 8px; padding: 0 10px; background: #fff; font: inherit; }
 </style>
 </head>
 <body data-page="settings">
@@ -101,6 +110,21 @@
     <h2>Addresses for the iPad and other computers</h2>
     <p class="sub">Type one of these into Safari on the iPad, or into a browser on another computer on the same network. If the number-style address changes after a reboot, ask for this PC to always get the same one (see docs\GO-LIVE.md in the app folder).</p>
     <div id="addresses"></div>
+    <form id="share-form" class="share">
+      <h3>Email these links</h3>
+      <div id="share-people" class="share-people"></div>
+      <div class="row">
+        <div class="field" style="flex:2;min-width:240px"><label for="share-to">To (separate several with commas)</label><input id="share-to" type="text" placeholder="name@company.com" autocomplete="off"></div>
+        <div class="field" style="flex:1;min-width:200px"><label for="share-host">Which address</label><select id="share-host"></select></div>
+      </div>
+      <div class="share-what">
+        <label><input type="checkbox" id="share-sched" checked> Schedule</label>
+        <label><input type="checkbox" id="share-ipad" checked> iPad check-in</label>
+        <label><input type="checkbox" id="share-tv"> TV dashboard</label>
+      </div>
+      <p class="sub" style="margin:0">Opens an email in Outlook with the links filled in. The PIN is not included; tell them in person.</p>
+      <div><button class="btn primary" type="submit">Open email</button></div>
+    </form>
   </section>
 
   <section>
@@ -131,6 +155,7 @@
   async function load() {
     data = await api('GET', '/api/settings');
     const s = data.settings;
+    drawSharePeople();
     for (const k of ['warn_min', 'overdue_min', 'late_grace_min', 'big_pallets']) if (document.activeElement !== $('#' + k)) $('#' + k).value = s[k];
     $('#auto_assign').checked = !!s.auto_assign;
     $('#receivers').innerHTML = s.receivers.map((r) => `<span class="chip">${esc(r)}<button aria-label="Remove ${esc(r)}" data-r="${esc(r)}">&times;</button></span>`).join('') || '<span class="sub">None yet.</span>';
@@ -197,10 +222,44 @@
     try {
       const a = await api('GET', '/api/addresses');
       const hosts = [...a.ips, a.name.toLowerCase() + '.local'];
+      $('#share-host').innerHTML = hosts.map((h) => `<option value="${esc(h)}:${a.port}">${esc(h)}${h.endsWith('.local') ? ' (by name)' : ''}</option>`).join('');
       $('#addresses').innerHTML = hosts.map((h) => `<p style="margin:0 0 6px">iPad: <b>http://${esc(h)}:${a.port}/checkin</b>
         <span style="color:var(--muted)"> · Schedule: http://${esc(h)}:${a.port}/</span></p>`).join('');
     } catch { /* shown elsewhere */ }
   }
+  // ---------- Email the links ----------
+  // Saved email recipients show as quick picks; tapping one adds or removes them from "To".
+  const toList = () => $('#share-to').value.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
+  function drawSharePeople() {
+    const to = toList().map((x) => x.toLowerCase());
+    $('#share-people').innerHTML = (data && data.recipients || []).map((r) =>
+      `<button type="button" data-email="${esc(r.email)}" class="${to.includes(r.email.toLowerCase()) ? 'on' : ''}">${esc(r.name)}</button>`).join('');
+  }
+  $('#share-people').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-email]'); if (!b) return;
+    const em = b.dataset.email, list = toList();
+    const i = list.findIndex((x) => x.toLowerCase() === em.toLowerCase());
+    if (i >= 0) list.splice(i, 1); else list.push(em);
+    $('#share-to').value = list.join(', ');
+    drawSharePeople();
+  });
+  $('#share-to').addEventListener('input', drawSharePeople);
+  $('#share-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const to = toList();
+    const bad = to.find((x) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+    if (!to.length) return toast('Type at least one email address.', 'error');
+    if (bad) return toast(`"${bad}" doesn't look like an email address.`, 'error');
+    const base = 'http://' + $('#share-host').value;
+    const lines = [];
+    if ($('#share-sched').checked) lines.push(`Schedule: ${base}/`, '  (asks for the PIN the first time)', '');
+    if ($('#share-ipad').checked) lines.push(`iPad driver check-in: ${base}/checkin`, '  (open in Safari, then Share > Add to Home Screen)', '');
+    if ($('#share-tv').checked) lines.push(`TV dashboard: ${base}/tv`, '');
+    if (!lines.length) return toast('Pick at least one link to send.', 'error');
+    const body = ['Hi,', '', "Here are the links for the Opa-locka receiving app. They only work on the warehouse network (Wi-Fi or office computers).", '', ...lines, 'Bookmark them so they are easy to find.'].join('\r\n');
+    location.href = 'mailto:' + to.map(encodeURIComponent).join(',') + '?subject=' + encodeURIComponent('Receiving app links') + '&body=' + encodeURIComponent(body);
+  });
+
   $('#backup-now').addEventListener('click', async () => {
     try { await api('POST', '/api/backup'); toast('Backup saved.'); loadBackup(); } catch (e) { toast(e.message, 'error'); }
   });
